@@ -15,6 +15,9 @@ import '../component/link_pulse.dart';
 import '../component/maker_route.dart';
 import '../../project/project_store.dart';
 import '../../chaos/beauty_sync.dart';
+import '../../chaos/plugin_sync.dart';
+import '../../pack/chaos_plugin_pack.dart';
+import '../component/plugin_grant_dialog.dart';
 import 'files_screen.dart';
 import 'nsh_screen.dart';
 import '../component/maker_scaffold.dart';
@@ -33,7 +36,7 @@ class DeviceScreen extends StatefulWidget {
   State<DeviceScreen> createState() => _DeviceScreenState();
 }
 
-enum _DeviceAction { link, files, install, nsh }
+enum _DeviceAction { link, files, install, plugin, nsh }
 
 class _DeviceScreenState extends State<DeviceScreen> {
   static const String _rootPath = '/data/chaos';
@@ -143,6 +146,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           _accessCard(tone),
           _filesCard(tone),
           _installCard(tone),
+          _pluginCard(tone),
           _nshCard(tone),
         ],
       ],
@@ -588,6 +592,72 @@ class _DeviceScreenState extends State<DeviceScreen> {
             '已安装「' + selected.pack.name + '」。到手环的字体／图标列表里选择, 不会自动切换。');
       }
     }, action: _DeviceAction.install);
+  }
+
+  /// 安装插件: 选一份 .chx, 先给用户看它要什么权限, 再同步过去。
+  ///
+  /// 权限确认放在手机这一侧是刻意的: 手环屏幕小, 一次列六项高危能力没法读。
+  /// 真正的高危项还会在手环上再确认一次, 这里只是先把"它要什么"讲清楚。
+  Widget _pluginCard(PageTone tone) {
+    final CcHello? h = _session.hello;
+    final bool supported = h?.hasDelivery == true && h?.androidCarrier == true;
+    return PaperCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const SectionLabel('安装插件'),
+          const SizedBox(height: 2),
+          Text(
+            supported
+                ? '选一份 .chx 插件包, 先确认权限再装到手环'
+                : '这份固件不支持资源直传, 暂时装不了插件',
+            style: TextStyle(fontSize: 12.5, color: tone.muted),
+          ),
+          if (_notes[_DeviceAction.plugin] case final note?)
+            Padding(padding: const EdgeInsets.only(top: 10), child: _errorCard(note, tone)),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              onPressed: !supported || _busy ? null : _installPlugin,
+              icon: const Icon(AppIcons.build, size: 18),
+              label: const Text('选择插件包'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _installPlugin() async {
+    final ({PluginPack pack, String name})? selected;
+    try {
+      selected = await PluginSync.pick();
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _notes[_DeviceAction.plugin] = PluginSync.readableError(error));
+      return;
+    }
+    if (selected == null || !mounted) return;
+
+    final pack = selected.pack;
+    final grant = await showDialog<Set<PluginCapability>>(
+      context: context,
+      builder: (context) => PluginGrantDialog(pack: pack),
+    );
+    if (grant == null || !mounted) return;
+
+    await _guard((current) async {
+      await PluginSync.send(_session, pack);
+      if (current()) {
+        final dangerous = grant.where((c) => c.dangerous).length;
+        setState(() => _notes[_DeviceAction.plugin] =
+            '已安装「' + pack.name + '」。' +
+            (dangerous == 0
+                ? '它只用到普通权限, 可以直接在 Chaos 里打开。'
+                : '有 ' + dangerous.toString() + ' 项高危权限, 还要在手环上再确认一次才会生效。'));
+      }
+    }, action: _DeviceAction.plugin);
   }
 
   Widget _nshCard(PageTone tone) {
