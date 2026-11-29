@@ -113,6 +113,39 @@ final class PluginTarget {
       'PluginTarget(' + device.id + '@' + firmware + ' -> ' + entry + ')';
 }
 
+/// 插件类型。
+///
+/// 两类插件共用同一套容器、同一套安装通道、同一个目录，只是装载路径不同：
+///
+/// - [vm]：CXB1 字节码，由宿主读进 arena 后跑 VM。安全沙箱，无原生能力。
+/// - [native]：独立 `.ko` 模块，由开机脚本 `insmod`。完整固件访问，
+///   但**绑定固件版本**（固件符号地址在版本间漂移 96.7%）。
+///
+/// 设备侧靠清单里的 `kind=` 区分：`kind=native` 时 VM 装载器直接跳过，
+/// 交给 `plugin_native` 探测。没有这个字段的话，VM 扫描器会把原生插件
+/// 当字节码插件去读 `entry=xxx.cxb`，然后报"字节码损坏"。
+enum PluginKind {
+  /// VM 插件（默认）。入口是 `.cxb` 字节码。
+  vm('vm'),
+
+  /// 原生插件。入口是 `.ko` 内核模块。
+  native('native');
+
+  const PluginKind(this.id);
+
+  final String id;
+
+  /// 入口文件的扩展名（不含点）。
+  String get entryExtension => this == PluginKind.native ? 'ko' : 'cxb';
+
+  static PluginKind byId(String id) {
+    for (final k in values) {
+      if (k.id == id) return k;
+    }
+    throw PluginPackError('未知的插件类型: ' + id);
+  }
+}
+
 /// Chaos 插件包 .chx V1。
 ///
 /// 容器骨架与 .chp 一致（4 字节魔数 + u32LE 清单长度 + 规范化 JSON + 连续负载 +
@@ -127,11 +160,12 @@ final class PluginPack {
     required Set<PluginCapability> capabilities,
     required Set<String> events,
     required Map<String, Uint8List> files,
+    PluginKind kind = PluginKind.vm,
   }) {
     _validateId(id);
     _validateDisplayName(name);
     _validateVersionName(versionName);
-    _validateTargets(targets, files);
+    _validateTargets(targets, files, kind);
     _validateEvents(events);
     final names = files.keys.toList()..sort();
     final seen = <String>{};
@@ -146,7 +180,7 @@ final class PluginPack {
       }
       views[leaf] = data;
     }
-    _validateEntryPayloads(views, targets);
+    _validateEntryPayloads(views, targets, kind);
     return PluginPack._(
       id: id,
       name: name,
@@ -154,6 +188,7 @@ final class PluginPack {
       targets: List<PluginTarget>.unmodifiable(targets),
       capabilities: Set<PluginCapability>.unmodifiable(capabilities),
       events: Set<String>.unmodifiable(events),
+      kind: kind,
       files: Map<String, Uint8List>.unmodifiable({
         for (final entry in views.entries)
           entry.key: Uint8List.fromList(entry.value).asUnmodifiableView(),
@@ -169,6 +204,7 @@ final class PluginPack {
     required this.capabilities,
     required this.events,
     required this.files,
+    required this.kind,
   });
 
   final String id;
@@ -180,6 +216,30 @@ final class PluginPack {
 
   /// 按文件名升序，值为不可变的负载视图。
   final Map<String, Uint8List> files;
+
+  /// 插件类型。VM 插件跑字节码，原生插件是独立 .ko 模块。
+  final PluginKind kind;
+
+  /// 安装通道用的短投递名（**不是**界面显示名）。
+  ///
+  /// 两个限制完全不同，混用会直接报「投递名长度必须在 1~12 个 UTF-8 字节」：
+  ///   - 显示名 [name]：≤24 字节，写进 plugin.cfg 的 `name=`，手环端上限 48 字节，
+  ///     是用户在设置页看到的那一行。
+  ///   - 投递名：≤12 字节，走 0x60 BEGIN 的协议头。固件侧是 `pack_name[13]`
+  ///     （12 字节 + NUL），索引行也只有 12 个字符位（chaos_package.inc），
+  ///     所以这个上限在固件里，手机端放宽没有意义。
+  ///
+  /// 中文显示名很容易超限（"演示原生插件" 是 18 字节），所以不能拿它去投递。
+  /// 这里直接用 id：`_idPattern` 已保证它是 2..32 位的纯 ASCII 小写字母/数字/连字符，
+  /// 只可能因为长度超 12 而被截断，且截断点必然落在字符边界上（全是单字节字符）。
+  String get deliveryName {
+    if (id.length <= deliveryNameMaxBytes) return id;
+    // 全是 ASCII，按字符截断就是按字节截断，不会切坏 UTF-8 序列。
+    return id.substring(0, deliveryNameMaxBytes);
+  }
+
+  /// 安装通道投递名的上限，与固件 `pack_name[13]` 对齐。
+  static const deliveryNameMaxBytes = 12;
 
   static const extension = 'chx';
 
@@ -194,10 +254,14 @@ final class PluginPack {
   /// 单条字节码的上限。手环里没有 MMU，代码段小一点，出错面也小一点。
   static const maxCodeBytes = 64 * 1024;
 
+  /// 单个原生插件模块的上限。
+  /// 与设备投递通道对 .ko 的限额一致。
+  static const maxNativeBytes = 256 * 1024;
+
   // 全部锚定：Dart 的 hasMatch 只要求子串命中，不锚定的话 "demo_x" 会因为
   // 前缀 "demo" 合法而被放过。
   static final _idPattern = RegExp(r'^[a-z][a-z0-9-]{1,31}$');
-  static final _leafPattern = RegExp(r'^[a-z0-9_]{1,40}[.](cxb|bin|png|json)$');
+  static final _leafPattern = RegExp(r'^[a-z0-9_]{1,40}[.](cxb|ko|bin|png|json)$');
   static final _digestPattern = RegExp(r'^[a-f0-9]{64}$');
   static final _versionPattern = RegExp(r'^[0-9]{1,3}([.][0-9]{1,3}){1,2}$');
 
@@ -221,6 +285,7 @@ final class PluginPack {
       id: id,
       name: name,
       versionName: versionName,
+      kind: kind,
       targets: targets,
       capabilities: capabilities,
       events: events,
@@ -271,7 +336,10 @@ final class PluginPack {
     } on FormatException {
       throw const PluginPackError('插件包清单不是有效的 UTF-8 JSON');
     }
-    if (manifest is! Map<String, dynamic> || manifest.length != 8) {
+    // 8 字段 = 旧包（无 kind），9 字段 = 新包（带 kind）。
+    // 旧包按 vm 处理，保证已经发出去的 .chx 不会因为加字段而全部失效。
+    if (manifest is! Map<String, dynamic> ||
+        (manifest.length != 8 && manifest.length != 9)) {
       throw const PluginPackError('插件包清单字段数量不对');
     }
     if (manifest['version'] != 1) {
@@ -283,6 +351,16 @@ final class PluginPack {
     final targets = manifest['targets'];
     final caps = manifest['capabilities'];
     final events = manifest['events'];
+    // kind 是新增字段：旧包没有时按 vm 处理。
+    final rawKind = manifest['kind'];
+    final PluginKind parsedKind;
+    if (rawKind == null) {
+      parsedKind = PluginKind.vm;
+    } else if (rawKind is String) {
+      parsedKind = PluginKind.byId(rawKind);
+    } else {
+      throw const PluginPackError('插件类型字段类型不对');
+    }
     final entries = manifest['files'];
     if (id is! String ||
         name is! String ||
@@ -383,6 +461,7 @@ final class PluginPack {
       id: id,
       name: name,
       versionName: versionName,
+      kind: parsedKind,
       targets: parsedTargets,
       capabilities: parsedCaps,
       events: parsedEvents,
@@ -396,6 +475,7 @@ final class PluginPack {
       id: id,
       name: name,
       versionName: versionName,
+      kind: parsedKind,
       targets: parsedTargets,
       capabilities: parsedCaps,
       events: parsedEvents,
@@ -434,8 +514,8 @@ final class PluginPack {
     }
   }
 
-  static void _validateTargets(
-      List<PluginTarget> targets, Map<String, Uint8List> files) {
+  static void _validateTargets(List<PluginTarget> targets,
+      Map<String, Uint8List> files, PluginKind kind) {
     if (targets.isEmpty || targets.length > 8) {
       throw const PluginPackError('机型段数量必须在 1-8 之间');
     }
@@ -451,8 +531,10 @@ final class PluginPack {
       if (!files.containsKey(target.entry)) {
         throw PluginPackError('入口文件不存在: ' + target.entry);
       }
-      if (!target.entry.endsWith('.cxb')) {
-        throw const PluginPackError('入口文件必须是 .cxb 字节码');
+      // 入口扩展名必须与插件类型一致：VM 用 .cxb，原生用 .ko。
+      // 不一致会让设备侧按错误的路径装载（VM 扫描器把 .ko 当字节码读）。
+      if (!target.entry.endsWith('.' + kind.entryExtension)) {
+        throw PluginPackError('入口必须是 .' + kind.entryExtension);
       }
     }
   }
@@ -478,22 +560,44 @@ final class PluginPack {
     if (leaf.endsWith('.cxb') && size > maxCodeBytes) {
       throw PluginPackError('字节码超过 64 KiB: ' + leaf);
     }
+    // 原生插件模块单独一个上限。手环没有 MMU，模块越大出错面越大。
+    if (leaf.endsWith('.ko') && size > maxNativeBytes) {
+      throw PluginPackError('原生插件模块超过 256 KiB: ' + leaf);
+    }
   }
 
-  /// 入口字节码必须有 CXB1 代码头，避免把任意二进制当成代码塞进来。
+  /// 入口文件头校验：按插件类型检查不同的魔数。
+  ///
+  /// - VM 插件：必须有 `CXB1` 代码头，避免把任意二进制当成字节码塞进来
+  /// - 原生插件：必须是 ELF（`.ko` 是 ET_REL），首 4 字节 `\x7fELF`
+  ///
+  /// 两者都做头部校验而不是只看扩展名：扩展名可以随便改，头部骗不了人。
   static void _validateEntryPayloads(
-      Map<String, Uint8List> views, List<PluginTarget> targets) {
+      Map<String, Uint8List> views, List<PluginTarget> targets,
+      PluginKind kind) {
     final entries = <String>{for (final target in targets) target.entry};
     for (final name in entries) {
       final data = views[name];
       if (data == null || data.length < 8) {
-        throw PluginPackError('入口字节码太短: ' + name);
+        throw PluginPackError('入口文件太短: ' + name);
       }
-      if (data[0] != 0x43 ||
-          data[1] != 0x58 ||
-          data[2] != 0x42 ||
-          data[3] != 0x31) {
-        throw PluginPackError('入口字节码缺少 CXB1 头: ' + name);
+      if (kind == PluginKind.native) {
+        if (!name.endsWith('.ko')) {
+          throw PluginPackError('原生插件入口必须是 .ko: ' + name);
+        }
+        if (data[0] != 0x7F ||
+            data[1] != 0x45 || // E
+            data[2] != 0x4C || // L
+            data[3] != 0x46) { // F
+          throw PluginPackError('原生插件不是 ELF 模块: ' + name);
+        }
+      } else {
+        if (data[0] != 0x43 ||
+            data[1] != 0x58 ||
+            data[2] != 0x42 ||
+            data[3] != 0x31) {
+          throw PluginPackError('入口字节码缺少 CXB1 头: ' + name);
+        }
       }
     }
   }
@@ -502,6 +606,7 @@ final class PluginPack {
     required String id,
     required String name,
     required String versionName,
+    required PluginKind kind,
     required List<PluginTarget> targets,
     required Set<PluginCapability> capabilities,
     required Set<String> events,
@@ -516,6 +621,8 @@ final class PluginPack {
       ..write(_quote(name))
       ..write(',"versionName":')
       ..write(_quote(versionName))
+      ..write(',"kind":')
+      ..write(_quote(kind.id))
       ..write(',"targets":[');
     for (var i = 0; i < targets.length; i++) {
       if (i > 0) buffer.write(',');

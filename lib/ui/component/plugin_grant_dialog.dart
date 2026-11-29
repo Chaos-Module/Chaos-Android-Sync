@@ -100,7 +100,9 @@ class _PluginGrantDialogState extends State<PluginGrantDialog> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    '这份插件没有申请任何权限, 只能显示自己的页面。',
+                    widget.pack.kind == PluginKind.native
+                        ? '原生插件安装到手环后由 Chaos 加载。'
+                        : '这份插件没有申请任何权限。',
                     style: TextStyle(fontSize: 12.5, color: tone.muted),
                   ),
                 ),

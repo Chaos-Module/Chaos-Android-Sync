@@ -10,6 +10,7 @@ import '../../protocol/ops.dart';
 import '../../chaos/session.dart';
 import '../../chaos/session_scope.dart';
 import '../component/app_icons.dart';
+import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
@@ -40,6 +41,8 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
   bool _polling = false;
   bool _busy = false;
   String? _error;
+  String? _waiting;
+  String? _notice;
 
   @override
   void initState() {
@@ -73,6 +76,7 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
       _poll?.cancel();
       setState(() {
         _status = null;
+        _notice = null;
         _error = _session.error ?? '连接已断开';
       });
     }
@@ -96,7 +100,16 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
       _append(read.output.isEmpty ? null : read.text, read.status);
     } catch (err) {
       // 单次读取失败不关界面: 真断开由 session 统一通知, 这里只是这一拍没拿到。
-      if (mounted && _error == null) setState(() => _error = _clean(err));
+      if (mounted && err is CcException && err.status == CcStatus.sequence) {
+        _session.nshStatus = null;
+        setState(() {
+          _status = null;
+          _error = null;
+          _notice = '手环已关闭终端会话，可重新打开。';
+        });
+      } else if (mounted && _error == null) {
+        setState(() => _error = _clean(err));
+      }
     } finally {
       _polling = false;
     }
@@ -126,6 +139,8 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
     setState(() {
       _busy = true;
       _error = null;
+      _waiting = null;
+      _notice = null;
     });
     try {
       // 设备侧回收旧 PTY 是异步的: 期间 OPEN 会一直回 BUSY。这里做有界退避,
@@ -138,7 +153,7 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
         } on CcException catch (err) {
           if (err.status != CcStatus.busy || attempt == 5) rethrow;
           if (mounted) {
-            setState(() => _error = '手环正在回收上一个终端，等待中…（第 ' + attempt.toString() + ' 次）');
+            setState(() => _waiting = '手环正在关闭上一个终端，随后会自动重试。');
           }
           await Future<void>.delayed(Duration(milliseconds: 700 * attempt));
           if (!mounted) return;
@@ -151,11 +166,20 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
       await _pull();
       _focus.requestFocus();
     } on CcException catch (err) {
-      if (mounted) setState(() => _error = _hint(err));
+      if (mounted) setState(() {
+        if (err.status == CcStatus.unsupported) {
+          _notice = '请在「官方插件」中安装或启用 NSH 终端。';
+        } else {
+          _error = _hint(err);
+        }
+      });
     } catch (err) {
       if (mounted) setState(() => _error = _clean(err));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() {
+        _busy = false;
+        _waiting = null;
+      });
     }
   }
 
@@ -290,7 +314,10 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
         ),
         if (_error case final message?) Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(message, style: TextStyle(fontSize: 12, color: theme.colorScheme.error)),
+          child: FeedbackBanner(ActionFeedback.error(message)),
+        ) else if ((_waiting ?? _notice) case final message?) Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FeedbackBanner(ActionFeedback.info(message)),
         ),
         Container(
           margin: const EdgeInsets.only(top: 10),

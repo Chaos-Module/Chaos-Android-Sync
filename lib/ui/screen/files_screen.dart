@@ -1,16 +1,18 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../chaos/file_engine.dart';
+import '../../chaos/file_export.dart';
 import '../../chaos/session.dart';
 import '../../chaos/session_scope.dart';
 import '../../protocol/cc_client.dart';
 import '../../protocol/ops.dart';
 import '../component/app_icons.dart';
+import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
 import '../theme/paper_palette.dart';
@@ -50,7 +52,7 @@ class _FilesScreenState extends State<FilesScreen> {
 
   Future<void> _run(Future<void> Function(FileEngine engine) job) async {
     final engine = _engine;
-    if (engine == null || _busy) return;
+    if (!mounted || engine == null || _busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -72,6 +74,8 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   static String _readable(Object err) {
+    if (err is PlatformException) return err.message ?? '安卓文件操作失败。';
+    if (err is FileSystemException) return '手机文件操作失败（${err.osError?.message ?? err.message}）';
     if (err is CcException) {
       if (err.detail.isNotEmpty) return err.detail;
       return switch (err.status) {
@@ -88,100 +92,69 @@ class _FilesScreenState extends State<FilesScreen> {
     return err.toString().replaceFirst('Bad state: ', '');
   }
 
-  Future<void> _refresh() => _run((engine) async {
-        final list = await engine.listAll(_path);
-        list.sort((a, b) {
-          if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        });
-        if (!mounted) return;
-        setState(() => _entries = list);
-      });
-
-  Future<void> _open(String path) async {
-    setState(() => _path = path);
-    await _refresh();
-  }
-
-  Future<void> _download(CcEntry entry) async {
-    final path = _join(_path, entry.name);
-    String? target = await FilePicker.platform.saveFile(
-      dialogTitle: '保存 ' + entry.name,
-      fileName: entry.name,
-    );
-    if (target == null || !mounted) return;
-    await _run((engine) async {
-      final bytes = await engine.readFile(path, onProgress: (done, total) {
-        if (mounted && total > 0) setState(() => _progress = done / total);
-      });
-      await File(target!).writeAsBytes(bytes, flush: true);
-      if (!mounted) return;
-      setState(() => _note = '已保存到 ' + target);
+  Future<void> _loadEntries(FileEngine engine, String path) async {
+    final list = await engine.listAll(path);
+    list.sort((a, b) {
+      if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    if (!mounted) return;
+    setState(() {
+      _path = path;
+      _entries = list;
     });
   }
 
-  /// 把整个目录递归下载到本地。录像往往是一个目录里十几个文件, 一个个点太慢。
-  Future<void> _downloadFolder() async {
-    final dir = await FilePicker.platform.getDirectoryPath(dialogTitle: '选择保存位置');
-    if (dir == null || !mounted) return;
-    await _run((engine) async {
-      var files = 0;
-      var bytes = 0;
-      Future<void> walk(String remote, Directory local) async {
-        final list = await engine.listAll(remote);
-        for (final entry in list) {
-          final from = _join(remote, entry.name);
-          if (entry.isDir) {
-            final sub = Directory(local.path + Platform.pathSeparator + entry.name);
-            await sub.create(recursive: true);
-            await walk(from, sub);
-          } else {
-            final data = await engine.readFile(from);
-            await File(local.path + Platform.pathSeparator + entry.name)
-                .writeAsBytes(data, flush: true);
-            files++;
-            bytes += data.length;
-            if (mounted) {
-              setState(() => _note = '已下载 ' + files.toString() + ' 个文件');
-            }
-          }
+  Future<void> _refresh() => _open(_path);
+
+  Future<void> _open(String path) => _run((engine) => _loadEntries(engine, path));
+
+  void _downloadProgress(int done, int total) {
+    if (mounted) setState(() => _progress = done < total ? done / total : null);
+  }
+
+  Future<void> _download(CcEntry entry) => _run((engine) async {
+        final saved = await FileExport(engine).saveFile(
+          _join(_path, entry.name),
+          entry.name,
+          onProgress: _downloadProgress,
+        );
+        if (mounted && saved) setState(() => _note = '已保存 ${entry.name}');
+      });
+
+  Future<void> _downloadFolder() => _run((engine) async {
+        final result = await FileExport(engine).saveDirectory(
+          _path,
+          onProgress: _downloadProgress,
+          onFileSaved: (files) {
+            if (mounted) setState(() => _note = '已保存 $files 个文件');
+          },
+        );
+        if (mounted && result != null) {
+          setState(() => _note = '已保存 ${result.files} 个文件，共 ${_bytes(result.bytes)}');
         }
-      }
+      });
 
-      final base = Directory(dir + Platform.pathSeparator + _leaf(_path));
-      await base.create(recursive: true);
-      await walk(_path, base);
-      if (!mounted) return;
-      setState(() => _note = '已下载 ' + files.toString() + ' 个文件, 共 ' + _bytes(bytes));
-    });
-  }
-
-  Future<void> _upload() async {
-    final picked = await FilePicker.platform.pickFiles(withReadStream: true);
-    if (picked == null || picked.files.isEmpty || !mounted) return;
-    final file = picked.files.single;
-    final Uint8List data;
-    if (file.bytes != null) {
-      data = file.bytes!;
-    } else if (file.path != null) {
-      data = await File(file.path!).readAsBytes();
-    } else {
-      setState(() => _error = '读不到这个文件的内容。');
-      return;
-    }
-    await _run((engine) async {
-      await engine.writeFile(
-        _join(_path, file.name),
-        data,
-        onProgress: (done, total) {
-          if (mounted && total > 0) setState(() => _progress = done / total);
-        },
-      );
-      if (!mounted) return;
-      setState(() => _note = '已上传 ' + file.name);
-      await _refresh();
-    });
-  }
+  Future<void> _upload() => _run((engine) async {
+        final picked = await FilePicker.platform.pickFiles();
+        if (picked == null || picked.files.isEmpty || !mounted) return;
+        final file = picked.files.single;
+        final localPath = file.path;
+        final data = file.bytes ??
+            (localPath == null
+                ? throw StateError('读不到这个文件的内容。')
+                : await File(localPath).readAsBytes());
+        await engine.writeFile(
+          _join(_path, file.name),
+          data,
+          onProgress: (done, total) {
+            if (mounted && total > 0) setState(() => _progress = done / total);
+          },
+        );
+        if (!mounted) return;
+        setState(() => _note = '已上传 ${file.name}');
+        await _loadEntries(engine, _path);
+      });
 
   Future<void> _rename(CcEntry entry) async {
     final name = await _ask('重命名', '新名字', entry.name);
@@ -194,7 +167,7 @@ class _FilesScreenState extends State<FilesScreen> {
       await engine.rename(_join(_path, entry.name), _join(_path, name));
       if (!mounted) return;
       setState(() => _note = '已改名');
-      await _refresh();
+      await _loadEntries(engine, _path);
     });
   }
 
@@ -220,7 +193,7 @@ class _FilesScreenState extends State<FilesScreen> {
       }
       if (!mounted) return;
       setState(() => _note = '已删除');
-      await _refresh();
+      await _loadEntries(engine, _path);
     });
   }
 
@@ -231,7 +204,7 @@ class _FilesScreenState extends State<FilesScreen> {
       await engine.mkdir(_join(_path, name));
       if (!mounted) return;
       setState(() => _note = '已创建');
-      await _refresh();
+      await _loadEntries(engine, _path);
     });
   }
 
@@ -327,12 +300,16 @@ class _FilesScreenState extends State<FilesScreen> {
         if (_note case final note?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(note, style: TextStyle(fontSize: 12, color: tone.muted)),
+            child: _busy || _error != null
+                ? Text(note, style: TextStyle(fontSize: 12, color: tone.muted))
+                : FeedbackBanner(ActionFeedback.success(note)),
           ),
         if (_error case final error?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(error, style: TextStyle(fontSize: 12, color: theme.colorScheme.error)),
+            child: FeedbackBanner(_note == null
+                ? ActionFeedback.error(error)
+                : ActionFeedback.warning(error)),
           ),
         if (!canWrite || !canDelete)
           Padding(
@@ -363,7 +340,7 @@ class _FilesScreenState extends State<FilesScreen> {
                     entry: entry,
                     busy: _busy,
                     tone: tone,
-                    onOpen: entry.isDir ? () => _open(_join(_path, entry.name)) : null,
+                    onOpen: entry.isDir && !_busy ? () => _open(_join(_path, entry.name)) : null,
                     onDownload: entry.isDir || _busy ? null : () => _download(entry),
                     onRename: _busy ? null : () => _rename(entry),
                     onDelete: _busy ? null : () => _delete(entry),
@@ -373,7 +350,7 @@ class _FilesScreenState extends State<FilesScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          '录像之类的文件通常几十 MB, 下载按块确认写入; 手环掉线会中断并保留已下载部分。',
+          '手环断开时会停止下载，已保存的文件会保留。',
           style: TextStyle(fontSize: 11.5, color: tone.muted),
         ),
       ],
@@ -381,12 +358,6 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   static String _join(String a, String b) => a.endsWith('/') ? a + b : a + '/' + b;
-
-  static String _leaf(String path) {
-    if (path == '/' || path.isEmpty) return 'root';
-    final i = path.lastIndexOf('/');
-    return i < 0 ? path : path.substring(i + 1);
-  }
 
   static String _parent(String path) {
     if (path == '/' || path.isEmpty) return '/';

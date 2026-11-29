@@ -210,7 +210,9 @@ class ChaosSession extends ChangeNotifier {
       if (attempt.canceled) return;
       if (t.failure case final failure?) throw failure;
       _hello = hello;
-      _delivery = DeliveryClient(client)..chunk = engine.chunk;
+      _delivery = DeliveryClient(client)
+        ..chunk = engine.chunk
+        ..transferWindow = engine.transferWindow;
       _nsh = NshClient(client);
       _connected = device;
       _startHeartbeat(engine);

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import '../component/animated_icon_dialog.dart';
 import '../component/app_icons.dart';
+import '../component/feedback_banner.dart';
 import '../component/back_chevron.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -68,7 +69,7 @@ class _IconScreenState extends State<IconScreen> {
 
   bool _busy = false;
   String? _error;
-  String? _note;
+  ActionFeedback? _note;
   Uint8List? _previewPng;
   String? _previewPkg;
   int _previewIcons = 0;
@@ -117,7 +118,7 @@ class _IconScreenState extends State<IconScreen> {
       _images.removeWhere((String k, Uint8List _) => anim.AnimatedIcons.isAnimationKey(k));
       _previewPng = null;
       _error = null;
-      _note = '已载入工程里的 ' + _images.length.toString() + ' 个图标';
+      _note = ActionFeedback.success('已载入工程里的 ${_images.length} 个图标');
     });
     _thumbsUp();
   }
@@ -339,8 +340,13 @@ class _IconScreenState extends State<IconScreen> {
         if (plan.unmatched > 0) {
           problems.insert(0, '有 ' + plan.unmatched.toString() + ' 个文件名没对上槽位, 已跳过');
         }
-        _note = done == 0 ? null : '已导入 ' + done.toString() + ' 个图标';
-        _error = problems.isEmpty ? null : problems.join('\n');
+        if (done > 0) {
+          _note = problems.isEmpty
+              ? ActionFeedback.success('已导入 $done 个图标')
+              : ActionFeedback.warning('已导入 $done 个图标\n${problems.join('\n')}');
+        } else {
+          _error = problems.isEmpty ? null : problems.join('\n');
+        }
       });
     } catch (e) {
       _fail('导入失败: ' + e.toString());
@@ -397,7 +403,7 @@ class _IconScreenState extends State<IconScreen> {
       _device = device;
       _previewPng = null;
       _note = made.animated
-          ? '${slot.label}: ${made.frames} 帧，配套新版 Chaos 才能播放动画；旧版仅使用封面'
+          ? ActionFeedback.info('${slot.label}已导入 ${made.frames} 帧。新版 Chaos 支持播放动画。')
           : null;
     });
     _syncProject();
@@ -484,8 +490,8 @@ class _IconScreenState extends State<IconScreen> {
     final String? path = await BeautySync.save(pack);
     if (!mounted) return;
     _note = path == null
-        ? '已取消导出。'
-        : '已导出图标包“${pack.name}”（.${BeautyPack.extension}）。';
+        ? const ActionFeedback.info('已取消导出。')
+        : ActionFeedback.success('已导出图标包「${pack.name}」。');
   });
 
   Future<void> _syncBeauty() => _runOutput('同步图标', () async {
@@ -510,7 +516,7 @@ class _IconScreenState extends State<IconScreen> {
     if (!mounted) return;
     final String status = DeliveryState.name(ticket.state);
     if (ticket.state == DeliveryState.done) {
-      _note = '图标同步：$status';
+      _note = const ActionFeedback.success('图标已同步到手环。');
     } else {
       _error = '图标未能同步：$status';
     }
@@ -546,8 +552,8 @@ class _IconScreenState extends State<IconScreen> {
     if (!mounted) return;
     _previewPkg = path == null ? null : out.pkgName;
     _note = path == null
-        ? '已取消导出。'
-        : '已导出兼容 .bin，表盘 ID ${out.pkgName}。';
+        ? const ActionFeedback.info('已取消导出。')
+        : ActionFeedback.success('已导出兼容 .bin，表盘 ID ${out.pkgName}。');
   });
 
   Future<void> _runOutput(String operation, Future<void> Function() action) async {
@@ -801,10 +807,8 @@ class _IconScreenState extends State<IconScreen> {
             ),
           ),
         ],
-        if (_error != null)
-          _Banner(text: _error!, color: theme.colorScheme.error, icon: AppIcons.error),
-        if (_note != null)
-          _Banner(text: _note!, color: tone.deep, icon: AppIcons.info),
+        if (_error case final error?) FeedbackBanner(ActionFeedback.error(error)),
+        if (_note case final note?) FeedbackBanner(note),
         if (_progress case (final sent, final total))
           PaperCard(
             child: Column(
@@ -1013,36 +1017,6 @@ class _Stat extends StatelessWidget {
             ),
           ),
           Expanded(child: Text(value, style: theme.textTheme.bodySmall)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Banner extends StatelessWidget {
-  const _Banner({required this.text, required this.color, required this.icon});
-
-  final String text;
-  final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(PaperPalette.shapeMd),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
-          ),
         ],
       ),
     );

@@ -226,6 +226,8 @@ class SppTransport implements CcTransport {
   late final FrameLink _link;
   final _in = StreamController<Uint8List>.broadcast();
   final _closed = Completer<void>();
+  final _out = BytesBuilder(copy: false);
+  bool _sending = false;
   bool _isClosed = false;
   Object? _failure;
   Future<void>? _closing;
@@ -238,10 +240,23 @@ class SppTransport implements CcTransport {
   @override
   void send(Uint8List packet) {
     if (_isClosed) throw StateError('载波已关闭');
-    // 一次只允许一笔在途写: 设备侧的 SPP 队列很小, 并发写只会把帧搅乱。
-    unawaited(_platform.send(FrameLink.pack(packet)).catchError((Object e) {
-      _fail(e);
-    }));
+    _out.add(FrameLink.pack(packet));
+    if (_sending) return;
+    _sending = true;
+    scheduleMicrotask(_sendQueued);
+  }
+
+  Future<void> _sendQueued() async {
+    try {
+      // Keep one socket write in flight and pass complete frames in order.
+      while (!_isClosed && _out.isNotEmpty) {
+        await _platform.send(_out.takeBytes());
+      }
+    } catch (error) {
+      _fail(error);
+    } finally {
+      _sending = false;
+    }
   }
 
   @override
@@ -249,6 +264,7 @@ class SppTransport implements CcTransport {
 
   Future<void> _close() async {
     _isClosed = true;
+    _out.clear();
     try {
       await _platform.close();
     } catch (_) {

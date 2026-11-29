@@ -21,6 +21,7 @@
 | 设备 | 列已配对设备、主动搜附近设备并就地配对、连 SPP、看能力位与权限、开发者模式 |
 | 文件 | 浏览手环目录、下载单个文件或整目录(录像)、上传、新建目录、重命名、删除 |
 | 安装资源包 | 直接选一份 `.chp` 安装到手环空闲槽位 |
+| 安装插件 | 勾选内置官方插件或导入多份 `.chx`，按队列逐项安装 |
 | NSH 终端 | 全屏终端，解释 ANSI 颜色与擦行，支持 Ctrl+C 和清屏 |
 
 宽屏（≥900 逻辑像素）把底栏换成左侧导航栏，可收起成图标条；设置里能把底栏切成
@@ -33,6 +34,14 @@
 美化包可按 10 Pro 或 9 Pro 的资源规格生成。首版直传仅开放给支持 ChaosConnect 资源安装的
 10 Pro；9 Pro 仍可走旧投递表盘。资源经手环确认和校验后安装到空闲槽位，不自动切换。
 
+## 插件与阶段计划
+
+连接运行 Chaos 的小米手环 10 Pro（固件 **3.101.043**）后，在「设备 → 官方插件」勾选要安装的项目，也可以从「选择插件包」导入多份 `.chx`。构建 8 的抽屉默认占全屏 60%，可上下拖动横条调节高度。队列逐项显示传输进度及安装结果，断开连接时停止后续投递。
+
+「管理原生插件」支持多选启用、停用和删除。兼容的官方原生插件写入后可以在当前开机中加载，宿主确认就绪时显示成功。若结果尚待确认，可从「插件诊断」查看对应槽位的日志。同步器的「文件 → 下载此目录」通过安卓系统目录选择器保存本地文件。
+
+P0 的四个桌面、美化插件与 P1 的六个工具插件已内置。P2 暂停在字体热替换预览，安装该插件需支持官方目录级别 3 的手环宿主。固件适配、剩余七组功能、恢复顺序和验收条件见 [Chaos 插件阶段计划](https://github.com/WenHuaYiYang/Chaos-Module/blob/codex/plugin-platform/docs/PLUGIN-ROADMAP.md)。同步器侧的测试范围和配套表见[插件使用与验证](docs/PLUGIN-SYNC.md)。
+
 ## 通信
 
 ```
@@ -41,7 +50,7 @@
 
       u32LE 长度 + WearPacket(protobuf 包裹)
         └─ ChaosConnect 帧: 'CCN1' + 版本 + flags + op + status + req + len + payload + CRC-32
-             └─ 16 字节帧头, 单块 ≤ 2048 字节, 8 块在途
+             └─ 16 字节帧头，单块 ≤ 2048 字节，App 按协商窗口每批最多 4 块
 ```
 
 帧头里的 `req` 不是独立自增的请求号 —— 固件拿它去比外层 WearPacket `packet id` 的低 16 位,
@@ -88,7 +97,7 @@ lib/
 ```bash
 export PATH="/c/Users/YiYang/flutter-sdk/flutter/bin:$PATH"   # 或你自己的 flutter
 dart run tool/sync_assets.dart ../Chaos-Module                  # 同步打包素材
-flutter test --concurrency=1                                    # 134 个用例
+flutter test --concurrency=1                                    # 本地回归
 bash tool/build_apk.sh release                                  # 出 apk
 ```
 

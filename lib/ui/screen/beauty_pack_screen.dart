@@ -5,6 +5,7 @@ import '../../chaos/delivery.dart';
 import '../../chaos/session_scope.dart';
 import '../../pack/beauty_pack.dart';
 import '../component/app_icons.dart';
+import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
 
@@ -21,7 +22,7 @@ class BeautyPackScreen extends StatefulWidget {
 class _BeautyPackScreenState extends State<BeautyPackScreen> {
   bool _busy = false;
   String? _note;
-  String? _error;
+  ActionFeedback? _result;
   double? _progress;
 
   Future<void> _send() async {
@@ -30,7 +31,7 @@ class _BeautyPackScreenState extends State<BeautyPackScreen> {
     setState(() {
       _busy = true;
       _note = '正在检查手环';
-      _error = null;
+      _result = null;
       _progress = null;
     });
     try {
@@ -54,11 +55,14 @@ class _BeautyPackScreenState extends State<BeautyPackScreen> {
           });
         },
       );
-      if (mounted) setState(() => _note = '已安装。请在手环的对应列表中选择，不会自动替换当前资源。');
+      if (mounted) setState(() {
+        _note = null;
+        _result = const ActionFeedback.success('已安装。请在手环的字体或图标列表中选择。');
+      });
     } catch (error) {
       if (mounted) setState(() {
         _note = null;
-        _error = BeautySync.readableError(error);
+        _result = ActionFeedback.error(BeautySync.readableError(error));
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -110,9 +114,9 @@ class _BeautyPackScreenState extends State<BeautyPackScreen> {
                   LinearProgressIndicator(value: _progress),
                 ],
                 if (_note case final note?) Padding(padding: const EdgeInsets.only(top: 8), child: Text(note)),
-                if (_error case final error?) Padding(
+                if (_result case final result?) Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(error, style: TextStyle(color: theme.colorScheme.error)),
+                  child: FeedbackBanner(result),
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(

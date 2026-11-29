@@ -2,27 +2,31 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../chaos/delivery.dart';
 import '../../chaos/file_engine.dart';
 import '../../chaos/session.dart';
 import '../../chaos/session_scope.dart';
 import '../../chaos/spp_transport.dart' show SppPeer;
+import '../../icon/device_target.dart';
 import '../../protocol/cc_client.dart';
 import '../../protocol/ops.dart';
 import '../component/app_icons.dart';
+import '../component/feedback_banner.dart';
 import '../component/link_pulse.dart';
 import '../component/maker_route.dart';
+import '../component/plugin_install_sheet.dart';
 import '../../project/project_store.dart';
 import '../../chaos/beauty_sync.dart';
 import '../../chaos/plugin_sync.dart';
 import '../../pack/chaos_plugin_pack.dart';
+import '../../pack/official_plugins.dart';
 import '../component/plugin_grant_dialog.dart';
 import 'files_screen.dart';
 import 'nsh_screen.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
-import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 
 /// 设备页: 配对 -> 连接 -> 握手 -> 权限 -> 文件浏览 -> NSH。
@@ -37,6 +41,7 @@ class DeviceScreen extends StatefulWidget {
 }
 
 enum _DeviceAction { link, files, install, plugin, nsh }
+enum _NativeAction { enable, disable, delete, load }
 
 class _DeviceScreenState extends State<DeviceScreen> {
   static const String _rootPath = '/data/chaos';
@@ -45,7 +50,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
   late final ChaosSession _session;
   FileEngine? _readyEngine;
   Object? _operation;
-  final _notes = <_DeviceAction, String>{};
+  final _notes = <_DeviceAction, ActionFeedback>{};
+  final _progress = <_DeviceAction, ({double? fraction, String label})>{};
   bool get _busy => _operation != null;
   bool get _ready => _readyEngine != null;
   /// 这一次进页面后有没有真的搜过。用来区分"还没搜"和"搜了但附近没有"。
@@ -83,6 +89,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
         // 旧连接的 Future 可能还没结束，不能让它改下一条连接的界面。
         _operation = null;
         _notes.clear();
+        _progress.clear();
       }
     });
   }
@@ -107,9 +114,19 @@ class _DeviceScreenState extends State<DeviceScreen> {
     try {
       await job(current);
     } catch (e) {
-      if (current()) setState(() => _notes[action] = _actionError(e));
+      if (current()) {
+        final message = switch (action) {
+          _DeviceAction.plugin => PluginSync.readableError(e),
+          _DeviceAction.install => BeautySync.readableError(e),
+          _ => _actionError(e),
+        };
+        setState(() => _notes[action] = ActionFeedback.error(message));
+      }
     } finally {
-      if (current()) setState(() => _operation = null);
+      if (current()) setState(() {
+        _operation = null;
+        _progress.remove(action);
+      });
     }
   }
 
@@ -138,17 +155,17 @@ class _DeviceScreenState extends State<DeviceScreen> {
           ),
       ],
       children: <Widget>[
-        if (_session.error != null) _errorCard(_session.error!, tone),
+        if (_session.error case final error?) FeedbackBanner(ActionFeedback.error(error)),
         _linkCard(tone),
-        if (_notes[_DeviceAction.link] case final note?) _errorCard(note, tone),
+        if (_notes[_DeviceAction.link] case final note?) FeedbackBanner(note),
         if (_ready) ...<Widget>[
           _helloCard(tone),
           _accessCard(tone),
           _filesCard(tone),
           _installCard(tone),
-          _pluginCard(tone),
-          _nshCard(tone),
         ],
+        _pluginCard(tone),
+        if (_ready) _nshCard(tone),
       ],
     );
   }
@@ -163,33 +180,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
         LinkState.ready => _session.connected?.name ?? '已连接',
         LinkState.failed => '未连接',
       };
-
-  Widget _errorCard(String message, PageTone tone) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-      decoration: BoxDecoration(
-        color: const Color(0xFFB3261E).withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(PaperPalette.shapeMd),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.only(top: 1),
-            child: Icon(AppIcons.error, color: Color(0xFFB3261E), size: 17),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(color: Color(0xFF8C1D18), fontSize: 12, height: 1.45),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _linkCard(PageTone tone) {
     final bool ready = _ready;
@@ -361,7 +351,9 @@ class _DeviceScreenState extends State<DeviceScreen> {
                     onPressed: () => _guard((current) async {
                       final bool ok = await _session.pair(p);
                       if (!ok && current()) {
-                        setState(() => _notes[_DeviceAction.link] = '这台机器不支持从应用里发起配对, 到系统的蓝牙设置里配一次');
+                        setState(() => _notes[_DeviceAction.link] = const ActionFeedback.info(
+                          '请在系统蓝牙设置中完成配对，然后回到同步器连接。',
+                        ));
                       }
                     }),
                     child: const Text('配对'),
@@ -517,7 +509,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             style: TextStyle(fontSize: 12.5, color: tone.muted),
           ),
           if (_notes[_DeviceAction.files] case final note?)
-            Padding(padding: const EdgeInsets.only(top: 10), child: _errorCard(note, tone)),
+            Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
@@ -567,7 +559,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
             style: TextStyle(fontSize: 12.5, color: tone.muted),
           ),
           if (_notes[_DeviceAction.install] case final note?)
-            Padding(padding: const EdgeInsets.only(top: 10), child: _errorCard(note, tone)),
+            Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
+          _operationProgress(_DeviceAction.install),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
@@ -582,19 +575,78 @@ class _DeviceScreenState extends State<DeviceScreen> {
     );
   }
 
-  Future<void> _installPack() async {
+  Future<void> _installPack() => _guard((current) async {
     final selected = await BeautySync.pick();
-    if (selected == null || !mounted) return;
-    await _guard((current) async {
-      await BeautySync.send(_session, selected.pack);
-      if (current()) {
-        setState(() => _notes[_DeviceAction.install] =
-            '已安装「' + selected.pack.name + '」。到手环的字体／图标列表里选择, 不会自动切换。');
-      }
-    }, action: _DeviceAction.install);
+    if (selected == null || !current()) return;
+    final pack = selected.pack;
+    _setProgress(_DeviceAction.install, '正在检查手环');
+    await BeautySync.send(
+      _session,
+      pack,
+      onState: (ticket) {
+        if (current()) _deliveryStatus(_DeviceAction.install, ticket);
+      },
+      onProgress: (sent, total) {
+        if (current()) _deliveryBytes(_DeviceAction.install, sent, total);
+      },
+    );
+    if (current()) {
+      setState(() => _notes[_DeviceAction.install] = ActionFeedback.success(
+          '已安装「${pack.name}」。在手环的字体或图标列表中选择。'));
+    }
+  }, action: _DeviceAction.install);
+
+  void _setProgress(_DeviceAction action, String label, [double? fraction]) {
+    setState(() => _progress[action] = (fraction: fraction, label: label));
   }
 
-  /// 安装插件: 选一份 .chx, 先给用户看它要什么权限, 再同步过去。
+  static PluginInstallProgress? _deliveryStateProgress(DeliveryTicket ticket) =>
+      switch (ticket.state) {
+        DeliveryState.awaitingConsent =>
+          (label: '请在手环上确认安装', fraction: null),
+        DeliveryState.allowed => (label: '准备传输', fraction: 0),
+        DeliveryState.transferring => _bytesProgress(ticket.done, ticket.total),
+        _ => null,
+      };
+
+  static PluginInstallProgress? _bytesProgress(int sent, int total) {
+    if (total <= 0) return null;
+    final fraction = (sent / total).clamp(0.0, 1.0);
+    final label = sent >= total
+        ? '手环正在校验并安装'
+        : '正在传输 ${(fraction * 100).floor()}%';
+    return (label: label, fraction: fraction);
+  }
+
+  void _deliveryStatus(_DeviceAction action, DeliveryTicket ticket) {
+    if (_deliveryStateProgress(ticket) case final progress?) {
+      _setProgress(action, progress.label, progress.fraction);
+    }
+  }
+
+  void _deliveryBytes(_DeviceAction action, int sent, int total) {
+    if (_bytesProgress(sent, total) case final progress?) {
+      _setProgress(action, progress.label, progress.fraction);
+    }
+  }
+
+  Widget _operationProgress(_DeviceAction action) {
+    final progress = _progress[action];
+    if (progress == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LinearProgressIndicator(value: progress.fraction),
+          const SizedBox(height: 6),
+          Text(progress.label, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+
+  /// 安装插件: 从内置目录或 .chx 文件选择，确认权限后再同步。
   ///
   /// 权限确认放在手机这一侧是刻意的: 手环屏幕小, 一次列六项高危能力没法读。
   /// 真正的高危项还会在手环上再确认一次, 这里只是先把"它要什么"讲清楚。
@@ -606,22 +658,40 @@ class _DeviceScreenState extends State<DeviceScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const SectionLabel('安装插件'),
-          const SizedBox(height: 2),
-          Text(
-            supported
-                ? '选一份 .chx 插件包, 先确认权限再装到手环'
-                : '这份固件不支持资源直传, 暂时装不了插件',
-            style: TextStyle(fontSize: 12.5, color: tone.muted),
-          ),
           if (_notes[_DeviceAction.plugin] case final note?)
-            Padding(padding: const EdgeInsets.only(top: 10), child: _errorCard(note, tone)),
+            Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
+          _operationProgress(_DeviceAction.plugin),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              onPressed: !supported || _busy ? null : _installPlugin,
-              icon: const Icon(AppIcons.build, size: 18),
-              label: const Text('选择插件包'),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _browseOfficialPlugins,
+                  icon: const Icon(AppIcons.download, size: 18),
+                  label: const Text('官方插件'),
+                ),
+                if (_ready) ...[
+                  TextButton(
+                    onPressed: !supported || _busy ? null : _installPlugin,
+                    child: const Text('选择插件包'),
+                  ),
+                  TextButton(
+                    onPressed: _busy || _session.access?.allows(CcPerm.read) != true
+                        ? null
+                        : _manageNativePlugins,
+                    child: const Text('管理原生插件'),
+                  ),
+                  TextButton(
+                    onPressed: _busy || _session.access?.allows(CcPerm.read) != true
+                        ? null
+                        : _showPluginDiagnostics,
+                    child: const Text('插件诊断'),
+                  ),
+                ],
+              ],
             ),
           ),
         ],
@@ -629,33 +699,336 @@ class _DeviceScreenState extends State<DeviceScreen> {
     );
   }
 
-  Future<void> _installPlugin() async {
-    final ({PluginPack pack, String name})? selected;
-    try {
-      selected = await PluginSync.pick();
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() => _notes[_DeviceAction.plugin] = PluginSync.readableError(error));
-      return;
-    }
-    if (selected == null || !mounted) return;
-
-    final pack = selected.pack;
-    final grant = await showDialog<Set<PluginCapability>>(
-      context: context,
-      builder: (context) => PluginGrantDialog(pack: pack),
+  Future<void> _browseOfficialPlugins() => _guard((current) async {
+    final plugins = await OfficialPlugins.load();
+    if (!current()) return;
+    final level = _session.hello?.officialPluginCatalogLevel ?? 0;
+    await _showPluginQueue(
+      current,
+      title: '官方插件',
+      plugins: [
+        for (final (:pack, :profile) in plugins)
+          (
+            pack: pack,
+            profile: profile,
+            disabledReason: level < profile.catalogLevel
+                ? '更新手环上的 Chaos 后可安装。'
+                : null,
+          ),
+      ],
+      official: true,
     );
-    if (grant == null || !mounted) return;
+  }, action: _DeviceAction.plugin);
 
+  Future<void> _installPlugin() => _guard((current) async {
+    final selected = await PluginSync.pickMany();
+    if (selected == null || !current()) return;
+    await _showPluginQueue(
+      current,
+      title: '导入插件包',
+      plugins: [
+        for (final pack in selected.packs)
+          (
+            pack: pack,
+            profile: null,
+            disabledReason: PluginSync.compatibility(
+              pack, DeviceTarget.tenPro, DeviceTarget.tenPro.firmware,
+            ),
+          ),
+      ],
+      importProblems: selected.problems,
+    );
+  }, action: _DeviceAction.plugin);
+
+  Future<void> _showPluginQueue(
+    bool Function() current, {
+    required String title,
+    required List<PluginInstallChoice> plugins,
+    List<String> importProblems = const [],
+    bool official = false,
+  }) async {
+    final summary = await showModalBottomSheet<ActionFeedback>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      isDismissible: false,
+      enableDrag: false,
+      showDragHandle: false,
+      builder: (context) => PluginInstallSheet(
+        title: title,
+        plugins: plugins,
+        importProblems: importProblems,
+        preselect: !official,
+        unavailableReason: PluginSync.unavailableReason(_session, DeviceTarget.tenPro),
+        canContinue: current,
+        install: (context, pack, progress) async {
+          // The queue button confirms bundled plugins that request no grants.
+          // Future releases with capabilities still show the per-plugin dialog.
+          final grant = official && pack.capabilities.isEmpty
+              ? <PluginCapability>{}
+              : await _confirmPlugin(context, pack);
+          if (grant == null || !current()) return null;
+          return _sendPlugin(pack, grant, current, progress);
+        },
+      ),
+    );
+    if (summary != null && current()) {
+      setState(() => _notes[_DeviceAction.plugin] = summary);
+    }
+  }
+
+  Future<Set<PluginCapability>?> _confirmPlugin(BuildContext context, PluginPack pack) =>
+      showDialog<Set<PluginCapability>>(
+        context: context,
+        builder: (context) => PluginGrantDialog(pack: pack),
+      );
+
+  Future<ActionFeedback?> _sendPlugin(
+    PluginPack pack,
+    Set<PluginCapability> grant,
+    bool Function() current,
+    ValueChanged<PluginInstallProgress> progress,
+  ) async {
+    final engine = _activeEngine;
+    if (engine == null || !current()) return null;
+    void report(PluginInstallProgress? value) {
+      if (value != null && current()) progress(value);
+    }
+
+    report((label: '正在检查手环', fraction: null));
+    await PluginSync.send(
+      _session,
+      pack,
+      granted: grant,
+      onState: (ticket) => report(_deliveryStateProgress(ticket)),
+      onProgress: (sent, total) => report(_bytesProgress(sent, total)),
+    );
+    if (!current()) return null;
+    if (pack.kind == PluginKind.native) {
+      if (engine.hello?.hasNativePluginLiveLoad == true) {
+        report((label: '已写入手环，正在加载插件', fraction: null));
+      }
+      final result = await PluginSync.waitForNativeLoad(engine, pack.id);
+      if (!current()) return null;
+      return result == NativeLoadResult.ready
+          ? ActionFeedback.success('「${pack.name}」已加载，可立即使用。')
+          : ActionFeedback('「${pack.name}」已写入手环。${_nativeLoadMessage(result)}', _nativeLoadKind(result));
+    }
+    final dangerous = grant.where((c) => c.dangerous).length;
+    return dangerous == 0
+        ? ActionFeedback.success('已安装「${pack.name}」，可在手环的 Chaos 设置里打开。')
+        : ActionFeedback.info('已安装「${pack.name}」。有 $dangerous 项高危权限，还要在手环上确认。');
+  }
+
+  String _nativeLoadMessage(NativeLoadResult result) => switch (result) {
+    NativeLoadResult.ready => '已加载。',
+    NativeLoadResult.deferred => '手环尚未报告加载状态，可在「插件诊断」中查看。',
+    NativeLoadResult.restart => '重启手环后才能加载此插件。',
+    NativeLoadResult.failed => '加载失败，详情见「插件诊断」。',
+    NativeLoadResult.olderRelease => '请从「官方插件」重新投递当前版本。',
+    NativeLoadResult.unconfirmed => '加载结果尚待确认，请查看「插件诊断」。',
+  };
+
+  FeedbackKind _nativeLoadKind(NativeLoadResult result) => switch (result) {
+    NativeLoadResult.ready => FeedbackKind.success,
+    NativeLoadResult.deferred || NativeLoadResult.unconfirmed => FeedbackKind.info,
+    NativeLoadResult.restart || NativeLoadResult.olderRelease => FeedbackKind.warning,
+    NativeLoadResult.failed => FeedbackKind.error,
+  };
+
+  Future<void> _manageNativePlugins() async {
+    final engine = _activeEngine;
+    if (engine == null) return;
     await _guard((current) async {
-      await PluginSync.send(_session, pack);
+      _setProgress(_DeviceAction.plugin, '正在读取插件');
+      final plugins = await PluginSync.installedNative(engine);
+      if (!mounted || !current()) return;
+      setState(() => _progress.remove(_DeviceAction.plugin));
+      final canWrite = _session.access?.allows(CcPerm.write) == true;
+      final canLoad = canWrite && engine.hello?.hasNativePluginLiveLoad == true;
+      final supportsDelete = engine.hello?.hasNativePluginManagement == true;
+      final canDelete = supportsDelete && _session.access?.allows(CcPerm.deleteRename) == true;
+      final checked = <InstalledNativePlugin>{};
+      final selection = await showDialog<({List<InstalledNativePlugin> plugins, _NativeAction action})>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            final enable = checked.where((p) => !p.deleting && !p.enabled).toList();
+            final disable = checked.where((p) => !p.deleting && p.enabled).toList();
+            final deletable = checked.where((p) => p.id != null).toList();
+            void choose(_NativeAction action, List<InstalledNativePlugin> selected) {
+              Navigator.pop(context, (plugins: selected, action: action));
+            }
+            return AlertDialog(
+              title: Text(checked.isEmpty ? '管理原生插件' : '已选 ${checked.length} 项'),
+              scrollable: true,
+              content: plugins.isEmpty
+                  ? const Text('手环上还没有原生插件。')
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!supportsDelete)
+                          const Text('更新手环上的 Chaos 后可删除插件。')
+                        else if (!canDelete || !canWrite)
+                          Text(!canDelete && !canWrite
+                              ? '在手环上开启「写入文件」和「删除/重命名」权限。'
+                              : (canDelete ? '启停需要「写入文件」权限。' : '删除需要「删除/重命名」权限。')),
+                        for (final plugin in plugins)
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(plugin.name),
+                            subtitle: Text(plugin.deleting ? '删除待完成' : (plugin.enabled ? '已启用' : '已停用')),
+                            value: checked.contains(plugin),
+                            onChanged: canDelete || (canWrite && !plugin.deleting)
+                                ? (value) => setDialogState(() {
+                                      if (value == true) {
+                                        checked.add(plugin);
+                                      } else {
+                                        checked.remove(plugin);
+                                      }
+                                    })
+                                : null,
+                          ),
+                      ],
+                    ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
+                if (plugins.isNotEmpty) ...[
+                  TextButton(
+                    onPressed: canWrite && enable.isNotEmpty ? () => choose(_NativeAction.enable, enable) : null,
+                    child: const Text('启用'),
+                  ),
+                  TextButton(
+                    onPressed: canWrite && disable.isNotEmpty ? () => choose(_NativeAction.disable, disable) : null,
+                    child: const Text('停用'),
+                  ),
+                  if (canLoad)
+                    TextButton(
+                      onPressed: disable.isEmpty ? null : () => choose(_NativeAction.load, disable),
+                      child: const Text('立即加载'),
+                    ),
+                  TextButton(
+                    onPressed: canDelete && deletable.isNotEmpty ? () => choose(_NativeAction.delete, deletable) : null,
+                    child: const Text('删除'),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      );
+      if (selection == null || !mounted || !current() || !identical(_activeEngine, engine)) return;
+      final action = switch (selection.action) {
+        _NativeAction.enable => '启用',
+        _NativeAction.disable => '停用',
+        _NativeAction.delete => '删除',
+        _NativeAction.load => '加载',
+      };
+      final total = selection.plugins.length;
+      if (selection.action == _NativeAction.delete) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('删除 $total 个原生插件？'),
+            scrollable: true,
+            content: Text(selection.plugins.map((p) => p.name).join('、')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
+            ],
+          ),
+        );
+        if (confirmed != true || !current()) return;
+      }
+      var succeeded = 0;
+      var loaded = 0;
+      var processed = 0;
+      var needsAction = false;
+      final loadNotes = <String>[];
+      final failed = <String>[];
+      for (final plugin in selection.plugins) {
+        if (!current() || !identical(_activeEngine, engine)) return;
+        _setProgress(_DeviceAction.plugin, '正在$action ${plugin.name}', processed / total);
+        try {
+          switch (selection.action) {
+            case _NativeAction.delete:
+              await PluginSync.deleteNative(engine, plugin);
+            case _NativeAction.load:
+              await PluginSync.loadNative(engine, plugin);
+            case _NativeAction.enable:
+            case _NativeAction.disable:
+              await PluginSync.setNativeEnabled(engine, plugin, selection.action == _NativeAction.enable);
+          }
+          if (selection.action != _NativeAction.load) succeeded++;
+          final id = plugin.id;
+          if (id != null && (selection.action == _NativeAction.load ||
+              (selection.action == _NativeAction.enable && canLoad))) {
+            final result = await PluginSync.waitForNativeLoad(engine, id);
+            switch (_nativeLoadKind(result)) {
+              case FeedbackKind.success:
+                loaded++;
+              case FeedbackKind.error:
+                failed.add('${plugin.name} · ${_nativeLoadMessage(result)}');
+              case FeedbackKind.warning:
+                needsAction = true;
+                loadNotes.add('${plugin.name} · ${_nativeLoadMessage(result)}');
+              case FeedbackKind.info:
+                loadNotes.add('${plugin.name} · ${_nativeLoadMessage(result)}');
+            }
+          }
+        } on Object catch (error) {
+          failed.add('${plugin.name}（${PluginSync.readableError(error)}）');
+        }
+        processed++;
+      }
       if (current()) {
-        final dangerous = grant.where((c) => c.dangerous).length;
-        setState(() => _notes[_DeviceAction.plugin] =
-            '已安装「' + pack.name + '」。' +
-            (dangerous == 0
-                ? '它只用到普通权限, 可以直接在 Chaos 里打开。'
-                : '有 ' + dangerous.toString() + ' 项高危权限, 还要在手环上再确认一次才会生效。'));
+        final done = switch (selection.action) {
+          _NativeAction.load => loaded == 0 ? '' : '已加载 $loaded 项。',
+          _NativeAction.enable when canLoad =>
+            '已启用 $succeeded 项，其中 $loaded 项已加载。',
+          _NativeAction.enable => '已启用 $succeeded 项。重启手环后加载。',
+          _ => '已$action $succeeded 项。重启手环后释放内存。',
+        };
+        final changes = selection.action == _NativeAction.load ? loaded : succeeded;
+        final success = changes == 0 ? '' : done;
+        final live = loadNotes.join('\n');
+        final errors = failed.isEmpty ? '' : '处理失败：${failed.join('、')}';
+        final kind = failed.isNotEmpty
+            ? (changes > 0 || loadNotes.isNotEmpty ? FeedbackKind.warning : FeedbackKind.error)
+            : needsAction
+                ? FeedbackKind.warning
+                : loadNotes.isNotEmpty ? FeedbackKind.info : FeedbackKind.success;
+        final message = [success, live, errors].where((text) => text.isNotEmpty).join('\n');
+        setState(() => _notes[_DeviceAction.plugin] = ActionFeedback(message, kind));
+      }
+    }, action: _DeviceAction.plugin);
+  }
+
+  Future<void> _showPluginDiagnostics() async {
+    final engine = _activeEngine;
+    if (engine == null) return;
+    await _guard((current) async {
+      final report = await PluginSync.readDiagnostics(engine);
+      if (!current() || !mounted) return;
+      final copy = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('插件诊断'),
+          scrollable: true,
+          content: SelectableText(report),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('复制日志')),
+          ],
+        ),
+      );
+      if (copy == true) {
+        await Clipboard.setData(ClipboardData(text: report));
+        if (current()) {
+          setState(() => _notes[_DeviceAction.plugin] = const ActionFeedback.success('已复制插件诊断日志。'));
+        }
       }
     }, action: _DeviceAction.plugin);
   }
@@ -676,7 +1049,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             style: TextStyle(fontSize: 12.5, color: tone.muted),
           ),
           if (_notes[_DeviceAction.nsh] case final note?)
-            Padding(padding: const EdgeInsets.only(top: 10), child: _errorCard(note, tone)),
+            Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,

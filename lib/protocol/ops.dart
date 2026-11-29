@@ -34,6 +34,9 @@ abstract final class CcOp {
   static const int deliveryEndFile = 0x64;
   static const int deliveryCommit = 0x65;
   static const int deliveryAbort = 0x66;
+  static const int nativePluginList = 0x67;
+  static const int nativePluginChange = 0x68;
+  static const int nativePluginStatus = 0x69;
 }
 
 abstract final class CcStatus {
@@ -98,6 +101,8 @@ abstract final class CcCap {
   static const int rmdir = 2;
   static const int nsh = 0x10;
   static const int delivery = 0x20;
+  static const int nativePluginManagement = 0x40;
+  static const int nativePluginLiveLoad = 0x80;
   static const int android = 0x10;
 }
 

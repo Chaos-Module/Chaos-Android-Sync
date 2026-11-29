@@ -29,6 +29,7 @@ class FakeDevice {
   int devMode = 0;
   int mask = 0x3F;
   int chunk = 2048;
+  int? officialPluginCatalogLevel;
   bool androidSeen = false;
   bool denyWrite = false;
 
@@ -48,6 +49,9 @@ class FakeDevice {
   int? deliveryCommitReplyState;
   final List<CcFrame> deliveryRequests = <CcFrame>[];
   final List<String> delivered = <String>[];
+  final nativePluginPages = <int, Uint8List>{};
+  final nativePluginChanges = <Uint8List>[];
+  final nativeLoadReplies = <String, List<int>>{};
 
   int _nextToken = 0xC0FFEE01;
   int? _token;
@@ -82,13 +86,17 @@ class FakeDevice {
         androidSeen = f.payload.length == 4 &&
             f.payload[0] == 0x43 && f.payload[1] == 0x43 &&
             f.payload[2] == 0x41 && f.payload[3] == 0x31;
-        out = Uint8List(11);
+        final catalogLevel = officialPluginCatalogLevel;
+        out = Uint8List(catalogLevel == null ? 11 : 12);
         out[0] = Ccn1.version;
         ByteData.view(out.buffer).setUint16(1, chunk, Endian.little);
-        out[3] = 0x02 | 0x10 | 0x20;
+        out[3] = 0x02 | 0x10 | 0x20 |
+            (nativePluginPages.isEmpty ? 0 : CcCap.nativePluginManagement) |
+            (nativeLoadReplies.isEmpty ? 0 : CcCap.nativePluginLiveLoad);
         out[4] = devMode;
         ByteData.view(out.buffer).setUint16(5, 255, Endian.little);
         ByteData.view(out.buffer).setUint32(7, Ccn1.window, Endian.little);
+        if (catalogLevel != null) out[11] = catalogLevel;
       case CcOp.getAccess:
         out = Uint8List(16);
         out[0] = 1;
@@ -237,6 +245,20 @@ class FakeDevice {
       case CcOp.nshClose:
         _lease = null;
         out = _nshStatus(NshState.exited);
+      case CcOp.nativePluginList:
+        out = nativePluginPages[f.payload.single] ?? Uint8List(0);
+      case CcOp.nativePluginChange:
+        nativePluginChanges.add(f.payload);
+      case CcOp.nativePluginStatus:
+        final states = nativeLoadReplies[ascii.decode(f.payload)];
+        if (states == null || states.isEmpty) {
+          out = Uint8List(1);
+        } else if (states.first < 0) {
+          states.removeAt(0);
+          status = CcStatus.busy;
+        } else {
+          out = Uint8List.fromList([states.removeAt(0)]);
+        }
       default:
         status = CcStatus.unsupported;
     }
@@ -300,7 +322,7 @@ class FakeDevice {
     if (payload.length < 12) return CcStatus.bad;
     final kind = payload[0];
     final n = payload[1];
-    if ((kind != DeliveryKind.font && kind != DeliveryKind.icon) ||
+    if ((kind != DeliveryKind.font && kind != DeliveryKind.icon && kind != DeliveryKind.plugin) ||
         n < 1 || n > 12 || payload.length != 12 + n || payload[1 + n] == 32) {
       return CcStatus.bad;
     }
@@ -366,9 +388,12 @@ class FakeDevice {
     } on FormatException {
       return CcStatus.bad;
     }
-    if (_packKind == DeliveryKind.font ? name != 'font.ttf' : !_iconFileName.hasMatch(name)) {
-      return CcStatus.bad;
-    }
+    final validName = switch (_packKind) {
+      DeliveryKind.font => name == 'font.ttf',
+      DeliveryKind.plugin => name == 'plugin.cfg' || _pluginFileName.hasMatch(name),
+      _ => _iconFileName.hasMatch(name),
+    };
+    if (!validName) return CcStatus.bad;
     if (!_packNames.add(name)) return CcStatus.exist;
     final length = b.getUint32(6 + n, Endian.little);
     final max = _packKind == DeliveryKind.font ? 0xffffff : 0x100000;
@@ -387,6 +412,7 @@ class FakeDevice {
   }
 
   static final _iconFileName = RegExp(r'^[a-zA-Z0-9_]+[.]bin$');
+  static final _pluginFileName = RegExp(r'^[a-z0-9_]+[.](ko|cxb|bin|png|json)$');
 
   int _write(Uint8List payload) {
     final length = payload.length - 8;
@@ -416,6 +442,13 @@ class FakeDevice {
   }
 
   bool _resourceOk(String name, Uint8List data) {
+    if (_packKind == DeliveryKind.plugin) {
+      if (name.endsWith('.ko')) {
+        return data.length >= 20 && _hasMagic(data, '\x7fELF') && data[4] == 1;
+      }
+      if (name.endsWith('.cxb')) return data.length >= 8 && _hasMagic(data, 'CXB1');
+      return data.isNotEmpty;
+    }
     if (_packKind == DeliveryKind.icon) {
       if (name == 'animations.bin') return data.length == 20 && _hasMagic(data, 'CIA1');
       if (name.endsWith('_anim.bin')) return _hasMagic(data, 'DGF1');

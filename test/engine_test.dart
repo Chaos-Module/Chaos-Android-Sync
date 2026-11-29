@@ -57,7 +57,9 @@ class Rig {
     return Rig._(a, device, client, engine);
   }
 
-  DeliveryClient get delivery => DeliveryClient(client)..chunk = engine.chunk;
+  DeliveryClient get delivery => DeliveryClient(client)
+    ..chunk = engine.chunk
+    ..transferWindow = engine.transferWindow;
 
   Future<void> close() async {
     await client.close();
@@ -78,7 +80,11 @@ void main() {
       expect(hello.maxPath, 255);
       expect(hello.hasDelivery, isTrue);
       expect(hello.androidCarrier, isTrue);
+      expect(hello.officialPluginCatalogLevel, 0);
       expect(rig.engine.chunk, 2048);
+      rig.device.officialPluginCatalogLevel = 1;
+      await rig.engine.handshake();
+      expect(rig.engine.hello!.officialPluginCatalogLevel, 1);
     });
 
     test('GET_ACCESS 解出权限位与授权 token', () async {

@@ -111,6 +111,49 @@ void main() {
     expect(() => pack(versionName: '1'), throwsA(isA<PluginPackError>()));
   });
 
+  // 回归：投递名和显示名是两个不同上限，混用会直接装不上。
+  // 固件侧是 pack_name[13]（12 字节 + NUL），索引行也只有 12 个字符位，
+  // 所以"演示原生插件"这种 18 字节的中文名当投递名会被拒：
+  // 「投递名长度必须在 1~12 个 UTF-8 字节」。
+  group('投递名 ≤12 字节（与固件 pack_name[13] 对齐）', () {
+    test('短 id 直接用 id，不用显示名', () {
+      final p = pack(id: 'demoplug', name: '演示原生插件');
+      expect(utf8.encode(p.name).length, 18); // 显示名确实超限
+      expect(p.deliveryName, 'demoplug');
+      expect(utf8.encode(p.deliveryName).length, lessThanOrEqualTo(12));
+    });
+
+    test('各种中文显示名都不影响投递名', () {
+      for (final name in <String>['演示插件', '演示原生插件', '我的第一个插件', 'x' * 24]) {
+        final p = pack(id: 'demo', name: name);
+        expect(
+          utf8.encode(p.deliveryName).length,
+          lessThanOrEqualTo(PluginPack.deliveryNameMaxBytes),
+          reason: name,
+        );
+        expect(p.deliveryName, isNotEmpty, reason: name);
+      }
+    });
+
+    test('id 本身超 12 字节时按字节截断（id 全是 ASCII，不会切坏序列）', () {
+      // id 允许到 32 位；13 个 ASCII 字符就会超 12。
+      final p = pack(id: 'abcdefghijklmnopqrstuvwxyz012345', name: 'x');
+      final bytes = utf8.encode(p.deliveryName);
+      expect(bytes.length, lessThanOrEqualTo(PluginPack.deliveryNameMaxBytes));
+      expect(utf8.decode(bytes), p.deliveryName); // 仍是合法 UTF-8
+      expect(p.deliveryName, 'abcdefghijkl'); // 前 12 个 ASCII 字符
+    });
+
+    test('id 是纯 ASCII，所以投递名永不含多字节字符', () {
+      // 这条约束让截断可以安全地按字符做。_idPattern 只允许 [a-z0-9-]。
+      final p = pack(id: 'a-b-c-d-e-f-g-h', name: '中文名字');
+      for (final rune in p.deliveryName.runes) {
+        expect(rune, lessThan(128), reason: '投递名必须是纯 ASCII');
+      }
+      expect(p.deliveryName.length, lessThanOrEqualTo(12));
+    });
+  });
+
   test('拒绝缺入口、非 cxb 入口、重复机型段', () {
     expect(
       () => pack(files: <String, Uint8List>{'other.cxb': code()}),

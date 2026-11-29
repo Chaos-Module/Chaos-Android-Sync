@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../component/app_icons.dart';
+import '../component/feedback_banner.dart';
 import '../component/back_chevron.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -67,7 +68,7 @@ class _FontScreenState extends State<FontScreen> {
   Made? _made;
   Uint8List? _previewPng;
   String? _error;
-  String? _note;
+  ActionFeedback? _note;
   bool _busy = false;
   bool _sampleReady = false;
   (int, int)? _progress;
@@ -129,7 +130,7 @@ class _FontScreenState extends State<FontScreen> {
       _previewPng = null;
       _sampleReady = false;
       _error = null;
-      _note = '已载入工程里的字体: ' + project.sourceName;
+      _note = ActionFeedback.success('已载入工程字体 ${project.sourceName}');
       // 工程里的名字是用户定的, 之后选文件不该再被文件名覆盖。
       _labelTouched = true;
       _titleTouched = true;
@@ -352,8 +353,8 @@ class _FontScreenState extends State<FontScreen> {
     final String? path = await BeautySync.save(pack);
     if (!mounted) return;
     _note = path == null
-        ? '已取消导出。'
-        : '已导出字体包“${pack.name}”（.${BeautyPack.extension}）。';
+        ? const ActionFeedback.info('已取消导出。')
+        : ActionFeedback.success('已导出字体包「${pack.name}」。');
   });
 
   Future<void> _syncBeauty() => _runOutput('同步字体', () async {
@@ -379,7 +380,7 @@ class _FontScreenState extends State<FontScreen> {
     if (!mounted) return;
     final String status = DeliveryState.name(ticket.state);
     if (ticket.state == DeliveryState.done) {
-      _note = '字体同步：$status';
+      _note = const ActionFeedback.success('字体已同步到手环。');
     } else {
       _error = '字体未能同步：$status';
     }
@@ -412,8 +413,8 @@ class _FontScreenState extends State<FontScreen> {
     }
     if (!mounted) return;
     _note = path == null
-        ? '已取消导出。'
-        : '已导出兼容 .bin，表盘 ID ${out.pkgName}。';
+        ? const ActionFeedback.info('已取消导出。')
+        : ActionFeedback.success('已导出兼容 .bin，表盘 ID ${out.pkgName}。');
   });
 
   Future<void> _runOutput(String operation, Future<void> Function() action) async {
@@ -688,10 +689,8 @@ class _FontScreenState extends State<FontScreen> {
             ),
           ),
         ],
-        if (_error != null)
-          _Banner(text: _error!, color: theme.colorScheme.error, icon: AppIcons.error),
-        if (_note != null)
-          _Banner(text: _note!, color: tone.deep, icon: AppIcons.info),
+        if (_error case final error?) FeedbackBanner(ActionFeedback.error(error)),
+        if (_note case final note?) FeedbackBanner(note),
         if (_progress case (final sent, final total))
           PaperCard(
             child: Column(
@@ -786,39 +785,6 @@ class _Stat extends StatelessWidget {
             ),
           ),
           Expanded(child: Text(value, style: theme.textTheme.bodySmall)),
-        ],
-      ),
-    );
-  }
-}
-
-class _Banner extends StatelessWidget {
-  const _Banner({required this.text, required this.color, required this.icon});
-
-  final String text;
-  final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(PaperPalette.shapeMd),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
-            ),
-          ),
         ],
       ),
     );

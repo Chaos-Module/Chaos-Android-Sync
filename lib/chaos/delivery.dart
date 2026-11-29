@@ -6,6 +6,7 @@ import '../protocol/cc_client.dart';
 import '../protocol/ccn1.dart';
 import '../protocol/crc32.dart';
 import '../protocol/ops.dart';
+import 'transfer_window.dart';
 
 /// 投递包的状态, 数值与设备侧 `pack_state` 一致。
 abstract final class DeliveryState {
@@ -71,6 +72,7 @@ class DeliveryClient {
 
   /// 单次 WRITE 的数据上限, 由 HELLO 的 chunk 决定(默认 2048)。
   int chunk = 2048;
+  int transferWindow = 1;
 
   int? _token;
 
@@ -237,17 +239,23 @@ class DeliveryClient {
           await _withToken(CcOp.deliveryOpenFile, token, entry.descriptor),
         );
         final data = entry.data;
-        for (var offset = 0; offset < data.length;) {
-          final remaining = data.length - offset;
-          final n = remaining < chunkSize ? remaining : chunkSize;
-          checkTransfer(
-            CcOp.deliveryWrite,
-            await _writeChunk(token, offset, Uint8List.sublistView(data, offset, offset + n)),
-          );
-          offset += n;
-          done += n;
-          onProgress?.call(done, total);
-        }
+        final fileStart = done;
+        await transferInWindows<DeliveryTicket>(
+          total: data.length,
+          chunk: chunkSize,
+          window: transferWindow,
+          request: (offset, length) => _writeChunk(
+            token, offset, Uint8List.sublistView(data, offset, offset + length),
+          ),
+          accept: (ticket, confirmed) {
+            checkTransfer(CcOp.deliveryWrite, ticket);
+            if (ticket.done != fileStart + confirmed || ticket.total != total) {
+              throw CcException(CcOp.deliveryWrite, CcStatus.sequence, '手环返回的已写入字节数不一致');
+            }
+            done = ticket.done;
+            onProgress?.call(done, total);
+          },
+        );
         checkTransfer(CcOp.deliveryEndFile, await _withToken(CcOp.deliveryEndFile, token));
       }
 
@@ -477,7 +485,7 @@ class NshClient {
     final req = Uint8List(4 + bytes.length);
     ByteData.view(req.buffer).setUint32(0, lease, Endian.little);
     req.setRange(4, req.length, bytes);
-    await client.call(CcOp.nshWrite, req);
+    await _callWithLease(CcOp.nshWrite, req, lease);
   }
 
   /// 0x52: 取输出。应答前 9 字节是状态头, 后面才是原始字节。
@@ -487,7 +495,7 @@ class NshClient {
     final b = ByteData.view(req.buffer);
     b.setUint32(0, lease, Endian.little);
     b.setUint16(4, capacity, Endian.little);
-    final p = await client.call(CcOp.nshRead, req);
+    final p = await _callWithLease(CcOp.nshRead, req, lease);
     if (p.length < 9) throw CcException(CcOp.nshRead, CcStatus.bad, 'NSH READ 应答只有 ${p.length} 字节');
     return NshRead(NshStatus.parse(p, CcOp.nshRead), Uint8List.sublistView(p, 9));
   }
@@ -515,6 +523,15 @@ class NshClient {
     final l = _lease;
     if (l == null) throw StateError('NSH 会话还没开');
     return l;
+  }
+
+  Future<Uint8List> _callWithLease(int op, Uint8List request, int lease) async {
+    try {
+      return await client.call(op, request);
+    } on CcException catch (error) {
+      if (error.status == CcStatus.sequence && _lease == lease) _lease = null;
+      rethrow;
+    }
   }
 }
 

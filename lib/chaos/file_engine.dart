@@ -5,6 +5,7 @@ import '../protocol/cc_client.dart';
 import '../protocol/ccn1.dart';
 import '../protocol/ops.dart';
 import '../protocol/crc32.dart';
+import 'transfer_window.dart';
 
 /// 设备侧 `ccf_parse_path` 要的是 **u16 长度 + 原始字节**, 不是 C 字符串。
 /// 路径最长 254(再长设备直接判 BAD), 且不能含 NUL。
@@ -57,6 +58,7 @@ class CcHello {
     required this.devMode,
     required this.maxPath,
     required this.window,
+    this.officialPluginCatalogLevel = 0,
   });
 
   final int version;
@@ -65,9 +67,12 @@ class CcHello {
   final bool devMode;
   final int maxPath;
   final int window;
+  final int officialPluginCatalogLevel;
 
   /// 能力位 0x20: 能收资源投递包(0x60..0x66)
   bool get hasDelivery => (caps & CcCap.delivery) != 0;
+  bool get hasNativePluginManagement => (caps & CcCap.nativePluginManagement) != 0;
+  bool get hasNativePluginLiveLoad => (caps & CcCap.nativePluginLiveLoad) != 0;
 
   /// 能力位 0x10 在 HELLO 里是"这一端是 Android 载波"(设备按物理载波置位)
   bool get androidCarrier => (caps & 0x10) != 0;
@@ -147,6 +152,10 @@ class FileEngine {
   int chunk = Ccn1.chunk;
 
   CcHello? hello;
+  int get transferWindow {
+    final negotiated = hello;
+    return negotiated?.androidCarrier == true ? transferWindowSize(negotiated!.window) : 1;
+  }
 
   /// 建会话。Android 载波带 'CCA1'(设备据此判别身份), 插件侧可以传空。
   Future<CcHello> handshake({bool android = true}) async {
@@ -162,6 +171,7 @@ class FileEngine {
       devMode: p[4] != 0,
       maxPath: bd.getUint16(5, Endian.little),
       window: bd.getUint32(7, Endian.little),
+      officialPluginCatalogLevel: p.length > 11 ? p[11] : 0,
     );
     hello = h;
     if (h.chunk > 0 && h.chunk <= Ccn1.chunk) chunk = h.chunk;
@@ -301,31 +311,39 @@ class FileEngine {
   }
 
   /// 读整个文件: OPEN_READ → 若干 READ → CLOSE_READ。
-  Future<Uint8List> readFile(String path, {UploadProgress? onProgress}) async {
+  Future<Uint8List> readFile(String path, {UploadProgress? onProgress, int? limit}) async {
+    final bytes = BytesBuilder(copy: false);
+    await readFileTo(path, bytes.add, onProgress: onProgress, limit: limit);
+    return bytes.takeBytes();
+  }
+
+  /// 按顺序把每一块交给接收端，等待写完后再向手环请求下一块。
+  /// [limit] 只读取指定长度的文件开头，供诊断日志预览使用。
+  Future<int> readFileTo(
+    String path,
+    FutureOr<void> Function(Uint8List) write, {
+    UploadProgress? onProgress,
+    int? limit,
+  }) async {
+    if (limit != null && limit < 0) throw ArgumentError.value(limit, 'limit');
     final p = await client.call(CcOp.openRead, encodePath(path));
-    if (p.length < 4) {
-      throw CcException(CcOp.openRead, CcStatus.bad, 'OPEN_READ 应答只有 ${p.length} 字节');
-    }
-    final size = ByteData.sublistView(p).getUint32(0, Endian.little);
-    final out = Uint8List(size);
-    final bd = ByteData(6);
     try {
-      var off = 0;
-      while (off < size) {
-        final want = size - off < chunk ? size - off : chunk;
-        bd.setUint32(0, off, Endian.little);
-        bd.setUint16(4, want, Endian.little);
-        final part = await client.call(CcOp.read, bd.buffer.asUint8List());
-        if (part.isEmpty) break; // 设备认为到头了
-        final n = part.length > size - off ? size - off : part.length;
-        out.setRange(off, off + n, part);
-        off += n;
-        onProgress?.call(off, size);
+      if (p.length < 4) {
+        throw CcException(CcOp.openRead, CcStatus.bad, 'OPEN_READ 应答只有 ${p.length} 字节');
       }
-      if (off != size) {
-        throw CcException(CcOp.read, CcStatus.io, '只读到 $off / $size 字节');
-      }
-      return out;
+      final size = ByteData.sublistView(p).getUint32(0, Endian.little);
+      final total = limit != null && limit < size ? limit : size;
+      await transferInWindows<Uint8List>(
+        total: total,
+        chunk: chunk,
+        window: transferWindow,
+        request: _readBlock,
+        accept: (bytes, confirmed) async {
+          await write(bytes);
+          onProgress?.call(confirmed, total);
+        },
+      );
+      return total;
     } finally {
       // CLOSE_READ 失败不该盖住真正的错误, 但也不能让设备把读句柄挂着
       try {
@@ -334,8 +352,28 @@ class FileEngine {
     }
   }
 
+  Future<Uint8List> _readBlock(int offset, int length) async {
+    final request = ByteData(6);
+    Uint8List? block;
+    var received = 0;
+    while (received < length) {
+      final want = length - received;
+      request.setUint32(0, offset + received, Endian.little);
+      request.setUint16(4, want, Endian.little);
+      final part = await client.call(CcOp.read, request.buffer.asUint8List());
+      if (part.isEmpty) {
+        throw CcException(CcOp.read, CcStatus.io, '文件在 ${offset + received} 字节处提前结束');
+      }
+      final count = part.length > want ? want : part.length;
+      if (received == 0 && count == length) return Uint8List.sublistView(part, 0, count);
+      block ??= Uint8List(length);
+      block.setRange(received, received + count, part);
+      received += count;
+    }
+    return block!;
+  }
+
   /// 写整个文件: OPEN_WRITE(先声明长度) → 顺序 WRITE → COMMIT(整体 CRC32)。
-  /// 设备按 `offset == 已写字节` 严格校验顺序, 所以这里必须串行发。
   Future<void> writeFile(
     String path,
     Uint8List data, {
@@ -350,20 +388,25 @@ class FileEngine {
     await client.call(CcOp.openWrite, head);
 
     var crc = 0xFFFFFFFF;
-    var off = 0;
-    final bd = ByteData(4);
+    var written = 0;
     try {
-      while (off < data.length) {
-        final n = data.length - off < chunk ? data.length - off : chunk;
-        bd.setUint32(0, off, Endian.little);
-        final frame = Uint8List(4 + n);
-        frame.setRange(0, 4, bd.buffer.asUint8List());
-        frame.setRange(4, frame.length, data, off);
-        await client.call(CcOp.write, frame);
-        crc = Crc32.update(crc, data, off, off + n);
-        off += n;
-        onProgress?.call(off, data.length);
-      }
+      await transferInWindows<Uint8List>(
+        total: data.length,
+        chunk: chunk,
+        window: transferWindow,
+        request: (offset, length) {
+          final frame = Uint8List(4 + length);
+          ByteData.sublistView(frame).setUint32(0, offset, Endian.little);
+          frame.setRange(4, frame.length, data, offset);
+          return client.call(CcOp.write, frame);
+        },
+        accept: (_, confirmed) {
+          crc = Crc32.update(crc, data, written, confirmed);
+          written = confirmed;
+          onProgress?.call(written, data.length);
+        },
+      );
+      final bd = ByteData(4);
       bd.setUint32(0, Crc32.finalize(crc), Endian.little);
       await client.call(CcOp.commit, bd.buffer.asUint8List());
     } catch (_) {

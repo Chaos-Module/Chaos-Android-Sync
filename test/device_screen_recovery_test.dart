@@ -7,8 +7,11 @@ import 'package:chaos_bandpack/chaos/session.dart';
 import 'package:chaos_bandpack/chaos/session_scope.dart';
 import 'package:chaos_bandpack/protocol/cc_client.dart';
 import 'package:chaos_bandpack/protocol/ops.dart';
+import 'package:chaos_bandpack/ui/component/app_icons.dart';
+import 'package:chaos_bandpack/ui/component/feedback_banner.dart';
 import 'package:chaos_bandpack/ui/screen/device_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _band = BandDevice(address: '00:01:02:03:04:05', name: '测试手环');
@@ -20,6 +23,13 @@ class _Files extends Fake implements FileEngine {
 
   @override
   int get chunk => 2048;
+
+  @override
+  Future<Uint8List> readFile(
+    String path, {
+    UploadProgress? onProgress,
+    int? limit,
+  }) async => Uint8List.fromList('live=ready'.codeUnits);
 
   @override
   Future<List<CcEntry>> listAll(String path, {int limit = 16}) {
@@ -142,6 +152,33 @@ Future<void> _boot(WidgetTester tester, _Session session) async {
 }
 
 void main() {
+  testWidgets('复制插件诊断显示成功图标，读失败显示错误', (tester) async {
+    final files = _Files()..listResult = (_) async => [];
+    await _boot(tester, _Session(files, _Terminal()));
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? copied;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.tap(find.text('插件诊断'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('复制日志'));
+    await tester.pumpAndSettle();
+    expect(copied, contains('live=ready'));
+    final notice = find.byType(FeedbackBanner);
+    expect(tester.widget<FeedbackBanner>(notice).feedback.kind, FeedbackKind.success);
+    expect(find.descendant(of: notice, matching: find.byIcon(AppIcons.ok)), findsOneWidget);
+
+    files.listResult = (_) async => throw CcException(CcOp.list, CcStatus.io);
+    await tester.tap(find.text('插件诊断'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FeedbackBanner>(notice).feedback.kind, FeedbackKind.error);
+    expect(find.descendant(of: notice, matching: find.byIcon(AppIcons.error)), findsOneWidget);
+  });
   testWidgets('release gates one-tap reconnect without replaying stale operations', (tester) async {
     final session = _Session(_Files(), _Terminal());
     await _boot(tester, session);

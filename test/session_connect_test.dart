@@ -84,6 +84,17 @@ class _Platform implements SppPlatform {
   }
 }
 
+class _OrderedPlatform extends _Platform {
+  final writes = <Uint8List>[];
+  final first = Completer<void>();
+
+  @override
+  Future<void> send(Uint8List bytes) async {
+    writes.add(bytes);
+    if (writes.length == 1) await first.future;
+  }
+}
+
 // 模拟固件：空闲 15 秒后只认 HELLO，但不发送底层 closed。
 class _LeasePlatform extends _Platform {
   _LeasePlatform(this.now);
@@ -167,6 +178,27 @@ Future<void> _timedTest(Future<void> Function(FakeAsync) scenario) async {
 }
 
 void main() {
+  test('SPP 合并同批完整帧并按顺序排队写入', () async {
+    final platform = _OrderedPlatform()..opened.complete();
+    final transport = SppTransport(platform);
+    addTearDown(transport.close);
+    transport.send(Uint8List.fromList([1]));
+    transport.send(Uint8List.fromList([2]));
+    await Future<void>.delayed(Duration.zero);
+    expect(platform.writes, hasLength(1));
+    transport.send(Uint8List.fromList([3]));
+    await Future<void>.delayed(Duration.zero);
+    expect(platform.writes, hasLength(1));
+    platform.first.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(platform.writes, hasLength(2));
+    final packets = <int>[];
+    final reader = FrameLink((packet) => packets.add(packet.single));
+    for (final write in platform.writes) {
+      reader.feed(write);
+    }
+    expect(packets, [1, 2, 3]);
+  });
   test('心跳跨过手环的 15 秒租期，终端 BUSY 不让连接失效', () => _timedTest((time) async {
     final platform = _LeasePlatform(() => DateTime.utc(2026).add(time.elapsed));
     final session = ChaosSession(platform: platform);

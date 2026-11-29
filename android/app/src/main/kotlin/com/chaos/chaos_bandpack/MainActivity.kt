@@ -49,13 +49,16 @@ class MainActivity : FlutterActivity() {
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
     private var pendingPermissions: MethodChannel.Result? = null
+    private var documentExports: DocumentExports? = null
 
     private val adapter: BluetoothAdapter?
         get() = (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        documentExports = DocumentExports(this, messenger, io)
+        val ch = MethodChannel(messenger, CHANNEL)
         channel = ch
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -76,6 +79,12 @@ class MainActivity : FlutterActivity() {
                 "close" -> { closeSilently(); result.success(null) }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (documentExports?.onActivityResult(requestCode, resultCode, data) != true) {
+            super.onActivityResult(requestCode, resultCode, data)
         }
     }
 
@@ -289,10 +298,11 @@ class MainActivity : FlutterActivity() {
 
     private fun send(bytes: ByteArray?, result: MethodChannel.Result) {
         if (bytes == null || bytes.isEmpty()) { result.success(null); return }
-        if (!open.get()) { result.error("closed", "载波未连接", null); return }
+        val target = output
+        if (!open.get() || target == null) { result.error("closed", "载波未连接", null); return }
         io.execute {
             try {
-                output?.apply { write(bytes); flush() }
+                target.apply { write(bytes); flush() }
                 main.post { result.success(null) }
             } catch (e: Exception) {
                 main.post { result.error("write", e.message ?: e.toString(), null) }
@@ -314,6 +324,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         closeSilently()
+        documentExports?.close()
+        documentExports = null
         io.shutdownNow()
         channel?.setMethodCallHandler(null)
         channel = null
