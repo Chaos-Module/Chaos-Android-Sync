@@ -65,6 +65,31 @@ void main() {
     );
   });
 
+  test('queries all module states with one revision-2 command', () async {
+    final (device: device, delivery: delivery) = await connect();
+    final catalog = CoreModuleCatalog.fromBuildReport(buildReport());
+    device.files['/data/chaos/p2.catalog'] = Uint8List.fromList(ascii.encode(
+      'chaos-core 2 p67-3.101.043 ${catalog.apSha256}\nfile_management ${module.digest}\n',
+    ));
+    final watch = await delivery.watchCatalog();
+    expect(watch?.supportsBatchStatus, isTrue);
+    expect(watch?.approves(module), isTrue);
+    var commands = 0;
+    device.onFileRenamed = (path) {
+      final parts = ascii.decode(device.files.remove(path)!).trim().split(' ');
+      expect(parts.sublist(1), ['status', '*']);
+      commands++;
+      device.files[result] = Uint8List.fromList(ascii.encode(
+        '${parts[0]} * statuses\nfile_management disabled\ncube_sample active\n',
+      ));
+    };
+    expect(await delivery.statuses(), {
+      'file_management': CoreModuleState.disabled,
+      'cube_sample': CoreModuleState.active,
+    });
+    expect(commands, 1);
+  });
+
   test('bundled assets contain the approved file-management image', () async {
     final bundled = await OfficialCoreModules.load();
     expect(bundled.modules.keys, ['file_management']);

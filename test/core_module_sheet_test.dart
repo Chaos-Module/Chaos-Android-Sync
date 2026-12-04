@@ -53,6 +53,41 @@ Future<void> open(WidgetTester tester, CoreModuleSheet sheet) async {
 }
 
 void main() {
+  testWidgets('批量读取状态，确认后移除停用的导入包', (tester) async {
+    var reads = 0;
+    var removed = false;
+    await open(
+        tester,
+        CoreModuleSheet(
+          modules: modules,
+          compatibleIds: modules.map((module) => module.id).toSet(),
+          importedIds: {'another_module'},
+          canContinue: () => true,
+          status: (_) async =>
+              throw StateError('unexpected individual status request'),
+          batchStatus: () async {
+            reads++;
+            return {
+              for (final module in modules) module.id: CoreModuleState.disabled
+            };
+          },
+          change: (_, __, ___) async =>
+              const CoreModuleReply(CoreModuleState.disabled, ''),
+          removeImport: (module) async {
+            expect(module.id, 'another_module');
+            removed = true;
+          },
+        ));
+    expect(reads, 1);
+    await tester.tap(find.byTooltip('移除导入包'));
+    await tester.pumpAndSettle();
+    expect(removed, isFalse);
+    await tester.tap(find.text('移除'));
+    await tester.pumpAndSettle();
+    expect(removed, isTrue);
+    expect(find.byKey(const ValueKey('another_module')), findsNothing);
+  });
+
   testWidgets('导入后的模块与官方模块进入同一批量队列', (tester) async {
     final checked = <String>[];
     final sent = <String>[];

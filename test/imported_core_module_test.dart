@@ -65,6 +65,8 @@ void main() {
     expect(loaded.single.artifact.version, '0.1.1');
     expect(await cache.list().length, 1);
     expect(loaded.single.image(), imported.image());
+    await store.remove(loaded.single.artifact);
+    expect(await store.load(), isEmpty);
   });
 
   test('accepts the package emitted by the Cube compiler', () async {

@@ -22,7 +22,7 @@ def bundle(core: Path, destination: Path) -> None:
     report = json.loads((probe / "build-report.json").read_text(encoding="utf-8"))
     delivery = report["p2_probe"]
     fingerprint = delivery["ap_sha256"]
-    if (report["target_id"] != TARGET or delivery["protocol"] != 1
+    if (report["target_id"] != TARGET or delivery["protocol"] not in (1, 2)
             or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)
             or any(delivery[name] != path for name, path in PROBE_PATHS.items())):
         raise ValueError("Core probe target or delivery protocol does not match the app")
@@ -52,7 +52,7 @@ def bundle(core: Path, destination: Path) -> None:
     manifest = {
         "target_id": TARGET,
         "p2_probe": {
-            "protocol": 1,
+            "protocol": delivery["protocol"],
             "ap_sha256": fingerprint,
             **PROBE_PATHS,
             "modules": [entry for entry, _ in modules.values()],

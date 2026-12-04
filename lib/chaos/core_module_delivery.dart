@@ -27,7 +27,7 @@ class CoreModuleCatalog {
         case {
           'target_id': coreModuleTarget,
           'p2_probe': {
-            'protocol': 1,
+            'protocol': 1 || 2,
             'ap_sha256': final String ap,
             'request': _requestPath,
             'result': _resultPath,
@@ -122,13 +122,16 @@ class CoreModuleArtifact {
 }
 
 class WatchModuleCatalog {
-  const WatchModuleCatalog._(this.apSha256, this._digests);
+  const WatchModuleCatalog._(this.protocol, this.apSha256, this._digests);
 
+  final int protocol;
   final String apSha256;
   final Map<String, String> _digests;
 
   bool approves(CoreModuleArtifact module) =>
       apSha256 == module.apSha256 && _digests[module.id] == module.digest;
+
+  bool get supportsBatchStatus => protocol >= 2;
 }
 
 enum CoreModuleState {
@@ -188,19 +191,21 @@ class CoreModuleDelivery {
   Future<WatchModuleCatalog?> watchCatalog() => _exclusive(() async {
         final Uint8List bytes;
         try {
-          bytes = await _engine.readFile(_catalogPath, limit: 4096);
+          bytes = await _engine.readFile(_catalogPath, limit: 8192);
         } on CcException catch (e) {
           if (e.status == CcStatus.notFound) return null;
           rethrow;
         }
         final lines = ascii.decode(bytes, allowInvalid: true).split('\n');
-        const prefix = 'chaos-core 1 $coreModuleTarget ';
-        if (!lines.first.startsWith(prefix) ||
-            lines.last.isNotEmpty ||
-            lines.length < 3) {
+        if (lines.last.isNotEmpty || lines.length < 3) return null;
+        final header = lines.first.split(' ');
+        if (header.length != 4 ||
+            header[0] != 'chaos-core' ||
+            (header[1] != '1' && header[1] != '2') ||
+            header[2] != coreModuleTarget) {
           return null;
         }
-        final ap = lines.first.substring(prefix.length);
+        final ap = header.last;
         if (!_sha256.hasMatch(ap)) return null;
         final digests = <String, String>{};
         for (final line in lines.skip(1).take(lines.length - 2)) {
@@ -213,7 +218,7 @@ class CoreModuleDelivery {
           }
           digests[fields[0]] = fields[1];
         }
-        return WatchModuleCatalog._(ap, digests);
+        return WatchModuleCatalog._(int.parse(header[1]), ap, digests);
       });
 
   Future<Set<String>> matchingModules(CoreModuleCatalog catalog) async {
@@ -229,6 +234,29 @@ class CoreModuleDelivery {
     Duration timeout = const Duration(seconds: 8),
   }) =>
       _exclusive(() => _request('status', module.id, timeout));
+
+  Future<Map<String, CoreModuleState>> statuses({
+    Duration timeout = const Duration(seconds: 8),
+  }) =>
+      _exclusive(() async {
+        final (kind, body) =
+            await _requestText('status', '*', timeout, resultLimit: 4096);
+        final lines = body.split('\n');
+        if (kind != 'statuses' || lines.last.isNotEmpty || lines.length < 2) {
+          throw const FormatException('手环返回的模块列表不完整。');
+        }
+        final states = <String, CoreModuleState>{};
+        for (final line in lines.take(lines.length - 1)) {
+          final fields = line.split(' ');
+          if (fields.length != 2 ||
+              !_moduleId.hasMatch(fields[0]) ||
+              states.containsKey(fields[0])) {
+            throw const FormatException('手环返回的模块状态无效。');
+          }
+          states[fields[0]] = _decodeState(fields[1]);
+        }
+        return states;
+      });
 
   Future<CoreModuleReply> disable(
     CoreModuleArtifact module, {
@@ -269,6 +297,17 @@ class CoreModuleDelivery {
 
   Future<CoreModuleReply> _request(
       String action, String id, Duration timeout) async {
+    final (status, preview) = await _requestText(action, id, timeout);
+    return CoreModuleReply(_decodeState(status), preview);
+  }
+
+  static CoreModuleState _decodeState(String status) =>
+      CoreModuleState.values.where((item) => item.wire == status).firstOrNull ??
+      (throw const FormatException('Core 返回了未知状态。'));
+
+  Future<(String, String)> _requestText(
+      String action, String id, Duration timeout,
+      {int resultLimit = 512}) async {
     if (await _engine.exists(_requestPath)) {
       throw StateError('手环仍有未处理的 Core 请求。');
     }
@@ -291,7 +330,7 @@ class CoreModuleDelivery {
 
     final timer = Stopwatch()..start();
     while (timer.elapsed < timeout) {
-      final reply = await _readReply(token, id);
+      final reply = await _readReply(token, id, resultLimit);
       if (reply != null) return reply;
       final remaining = timeout - timer.elapsed;
       if (remaining <= Duration.zero) break;
@@ -301,10 +340,11 @@ class CoreModuleDelivery {
     throw TimeoutException('未收到 Core 的操作结果。', timeout);
   }
 
-  Future<CoreModuleReply?> _readReply(String token, String id) async {
+  Future<(String, String)?> _readReply(
+      String token, String id, int resultLimit) async {
     final Uint8List bytes;
     try {
-      bytes = await _engine.readFile(_resultPath, limit: 512);
+      bytes = await _engine.readFile(_resultPath, limit: resultLimit);
     } on CcException catch (e) {
       if (e.status == CcStatus.notFound) return null;
       rethrow;
@@ -316,10 +356,6 @@ class CoreModuleDelivery {
     if (header.length != 3 || header[1] != id || newline < 0) {
       throw const FormatException('Core 操作结果无效。');
     }
-    final state = CoreModuleState.values
-        .where((value) => value.wire == header[2])
-        .firstOrNull;
-    if (state == null) throw const FormatException('Core 返回了未知状态。');
-    return CoreModuleReply(state, text.substring(newline + 1));
+    return (header[2], text.substring(newline + 1));
   }
 }

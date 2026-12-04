@@ -93,19 +93,26 @@ class ImportedModuleStore {
 
   Future<void> save(ImportedCoreModule module) async {
     await directory.create(recursive: true);
-    final path =
-        '${directory.path}${Platform.pathSeparator}${module.artifact.id}$_extension';
-    if (!await File(path).exists() && (await load()).length >= maxModules) {
+    final destination = _file(module.artifact);
+    if (!await destination.exists() && (await load()).length >= maxModules) {
       throw StateError('手机模块库已达到 $maxModules 个模块的上限。');
     }
     final stage = await directory.createTemp('incoming-');
     final file = File('${stage.path}${Platform.pathSeparator}module');
     try {
       await file.writeAsBytes(module._wire, flush: true);
-      await file.rename(path);
+      await file.rename(destination.path);
     } finally {
       if (await file.exists()) await file.delete();
       await stage.delete();
     }
   }
+
+  Future<void> remove(CoreModuleArtifact module) async {
+    final file = _file(module);
+    if (await file.exists()) await file.delete();
+  }
+
+  File _file(CoreModuleArtifact module) =>
+      File('${directory.path}${Platform.pathSeparator}${module.id}$_extension');
 }

@@ -22,6 +22,9 @@ class CoreModuleSheet extends StatefulWidget {
     required this.status,
     required this.change,
     this.importModules,
+    this.batchStatus,
+    this.importedIds = const {},
+    this.removeImport,
   });
 
   final List<CoreModuleArtifact> modules;
@@ -34,6 +37,9 @@ class CoreModuleSheet extends StatefulWidget {
     ValueChanged<ModuleProgress> progress,
   ) change;
   final Future<ModuleImport?> Function()? importModules;
+  final Future<Map<String, CoreModuleState>> Function()? batchStatus;
+  final Set<String> importedIds;
+  final Future<void> Function(CoreModuleArtifact module)? removeImport;
 
   @override
   State<CoreModuleSheet> createState() => _CoreModuleSheetState();
@@ -44,6 +50,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     for (final module in widget.modules) module.id: module
   };
   late final _allowedIds = {...widget.compatibleIds};
+  late final _importedIds = {...widget.importedIds};
   final _selected = <CoreModuleArtifact>{};
   final _results = <String, ActionFeedback>{};
   final _states = <String, CoreModuleState>{};
@@ -64,12 +71,97 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_run(_compatible));
+      if (mounted) unawaited(_refresh(_compatible));
     });
   }
 
   static String _name(CoreModuleArtifact module) =>
       module.id == 'file_management' ? '文件管理' : module.name;
+
+  Future<void> _refresh(List<CoreModuleArtifact> modules) async {
+    final batch = widget.batchStatus;
+    if (batch == null) return _run(modules);
+    if (_running || modules.isEmpty || !widget.canContinue()) return;
+    setState(() {
+      _running = true;
+      _currentModule = null;
+      _progress = (label: '正在读取模块状态', fraction: null);
+      if (!_importing) _summary = null;
+    });
+    try {
+      final states = await batch();
+      if (!mounted || !widget.canContinue()) return;
+      setState(() {
+        for (final module in modules) {
+          final state = states[module.id] ?? CoreModuleState.statusUnavailable;
+          _states[module.id] = state;
+          _results.remove(module.id);
+          if (state != CoreModuleState.active) _diagnostics.remove(module.id);
+          if (!_canEnable(module) && !_canDisable(module))
+            _selected.remove(module);
+        }
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          for (final module in modules) {
+            _states[module.id] = CoreModuleState.statusUnavailable;
+            _diagnostics.remove(module.id);
+            _results.remove(module.id);
+            _selected.remove(module);
+          }
+          _summary =
+              ActionFeedback.warning(CoreModuleDelivery.readableError(error));
+        });
+      }
+    } finally {
+      if (mounted)
+        setState(() {
+          _running = false;
+          _progress = null;
+        });
+    }
+  }
+
+  Future<void> _forget(CoreModuleArtifact module) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('移除「${_name(module)}」'),
+        content: const Text('清理手环部署文件并移除手机保存的模块包。以后可重新导入。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(dialog).pop(),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.of(dialog).pop(true),
+              child: const Text('移除')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || !widget.canContinue()) return;
+    setState(() => _importing = true);
+    try {
+      await widget.removeImport!(module);
+      if (!mounted) return;
+      setState(() {
+        _modules.remove(module.id);
+        _importedIds.remove(module.id);
+        _allowedIds.remove(module.id);
+        _selected.remove(module);
+        _states.remove(module.id);
+        _diagnostics.remove(module.id);
+        _results.remove(module.id);
+        _summary = ActionFeedback.success('已移除「${_name(module)}」。');
+      });
+    } catch (error) {
+      if (mounted)
+        setState(() => _summary =
+            ActionFeedback.warning(CoreModuleDelivery.readableError(error)));
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
 
   Future<void> _import() async {
     if (_running ||
@@ -98,9 +190,10 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
           _states.remove(module.id);
           _modules[module.id] = module;
           _allowedIds.add(module.id);
+          _importedIds.add(module.id);
         }
       });
-      await _run(imported.modules);
+      await _refresh(imported.modules);
     } catch (error) {
       if (mounted)
         setState(() => _summary =
@@ -257,7 +350,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                                 !available ||
                                 _compatible.isEmpty
                             ? null
-                            : () => _run(_compatible),
+                            : () => _refresh(_compatible),
                         icon: const Icon(Icons.refresh),
                       ),
                       IconButton(
@@ -274,7 +367,10 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Text('$_currentModule\n${progress.label}',
+                      child: Text(
+                          _currentModule == null
+                              ? progress.label
+                              : '$_currentModule\n${progress.label}',
                           style: theme.textTheme.bodySmall),
                     ),
                   ],
@@ -296,7 +392,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                       ],
                     ),
                   ),
-                  if (_running)
+                  if (_running && _currentModule != null)
                     OutlinedButton(
                       onPressed:
                           _stop ? null : () => setState(() => _stop = true),
@@ -307,19 +403,23 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                       spacing: 8,
                       children: [
                         FilledButton(
-                          onPressed:
-                              available && !_importing && enable.isNotEmpty
-                                  ? () => _run(enable, enable: true)
-                                  : null,
+                          onPressed: available &&
+                                  !_running &&
+                                  !_importing &&
+                                  enable.isNotEmpty
+                              ? () => _run(enable, enable: true)
+                              : null,
                           child: Text(enable.isEmpty
                               ? '启用所选'
                               : '启用 ${enable.length} 项'),
                         ),
                         OutlinedButton(
-                          onPressed:
-                              available && !_importing && disable.isNotEmpty
-                                  ? () => _run(disable, enable: false)
-                                  : null,
+                          onPressed: available &&
+                                  !_running &&
+                                  !_importing &&
+                                  disable.isNotEmpty
+                              ? () => _run(disable, enable: false)
+                              : null,
                           child: Text(disable.isEmpty
                               ? '停用所选'
                               : '停用 ${disable.length} 项'),
@@ -349,6 +449,24 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
           ? _name(module)
           : '${_name(module)} ${module.version}'),
       subtitle: Text(description),
+      secondary: !_running && !_importing && available && compatible
+          ? switch (_states[module.id]) {
+              CoreModuleState.disabled
+                  when _importedIds.contains(module.id) &&
+                      widget.removeImport != null =>
+                IconButton(
+                    tooltip: '移除导入包',
+                    onPressed: () => _forget(module),
+                    icon: const Icon(Icons.delete_outline)),
+              CoreModuleState.active
+                  when !_diagnostics.containsKey(module.id) =>
+                IconButton(
+                    tooltip: '读取模块诊断',
+                    onPressed: () => _run([module]),
+                    icon: const Icon(Icons.description_outlined)),
+              _ => null,
+            }
+          : null,
       value: _selected.contains(module),
       onChanged: _running ||
               _importing ||

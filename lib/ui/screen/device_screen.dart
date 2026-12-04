@@ -695,6 +695,16 @@ class _DeviceScreenState extends State<DeviceScreen> {
       builder: (_) => CoreModuleSheet(
         modules: modules,
         compatibleIds: {for (final module in modules) if (watch?.approves(module) == true) module.id},
+        batchStatus: watch?.supportsBatchStatus == true ? delivery.statuses : null,
+        importedIds: imports.keys.toSet(),
+        removeImport: (module) async {
+          final reply = await delivery.disable(module);
+          if (reply.state != CoreModuleState.disabled) {
+            throw StateError('手环尚未确认清理，手机已保留模块包。');
+          }
+          await store.remove(module);
+          imports.remove(module.id);
+        },
         importModules: watch == null ? null : () async {
           final picked = await FilePicker.platform.pickFiles(allowMultiple: true, withReadStream: true);
           if (picked == null || !connected()) return null;
