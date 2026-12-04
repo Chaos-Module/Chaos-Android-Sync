@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
@@ -40,6 +41,31 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
     final handleColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final apple = ApplePalette.isActive(context);
     final motion = animationsEnabled(context);
+    if (apple && motion) {
+      return PopScope<ActionFeedback>(
+        canPop: widget.canClose,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GlassModalSheet(
+              halfSize: 0.60,
+              peekSize: screenHeight * 0.4,
+              bottomBorderRadius: ApplePalette.sheetRadius,
+              mode: GlassSheetMode.persistent,
+              detents: const {
+                GlassSheetDetent.small,
+                GlassSheetDetent.medium,
+                GlassSheetDetent.large
+              },
+              dismissible: false,
+              settings: appGlassSettings(context, panel: true),
+              padding: EdgeInsets.zero,
+              child: widget.builder(context, const SizedBox.shrink()),
+            ),
+          ],
+        ),
+      );
+    }
     return PopScope<ActionFeedback>(
       canPop: widget.canClose,
       child: LayoutBuilder(

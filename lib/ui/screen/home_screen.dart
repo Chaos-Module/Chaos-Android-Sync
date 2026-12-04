@@ -283,12 +283,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   void _about(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: sheetAnimationStyle(context),
-      backgroundColor: Colors.transparent,
-      builder: (context) {
+    showAppInfoSheet(
+      context,
+      (context) {
         final PageTone tone = ToneScope.of(context);
         final ThemeData theme = Theme.of(context);
         return AppInfoSheet(

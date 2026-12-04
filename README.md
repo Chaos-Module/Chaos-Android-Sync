@@ -25,7 +25,7 @@
 
 宽屏（≥900 逻辑像素）把底栏换成左侧导航栏，可收起成图标条。新安装默认使用「Apple 风格」，原「色场」设置自动迁入。首页、商店、设置、设备和各制作工具使用统一的分组、按钮和横向转场，内页可从边缘滑动返回。文件管理长按项目可打开底部操作菜单，删除和移除模块包有独立确认提示。系统关闭动画时，切页和弹层会直接切换，高对比度模式会使用不透明的导航层。实现参考 [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/) 的材质、导航和动效规范。
 
-Apple 风格默认开启液态玻璃底栏。按下时透镜抬起，横拖时弹性跟随，经过页签时图标逐渐放大和着色，松手后吸附至目标页签。四个主页面切换时轻微平移并淡入淡出，各页保留自己的滚动位置。工具栏、文件操作和模块面板共用玻璃材质，可在设置中调整透光和模糊程度。效果参考 [FlClash 的浮动底栏](https://github.com/chen08209/FlClash)、[Apple 标签栏指南](https://developer.apple.com/design/human-interface-guidelines/tab-bars) 和 [WWDC26 的界面演示](https://developer.apple.com/videos/play/wwdc2026/269/?time=132)。
+Apple 风格使用 [liquid_glass_widgets](https://pub.dev/packages/liquid_glass_widgets) 的 iOS 27 主题。底栏透镜、分段控件、开关、滑块、弹窗和抽屉的材质与动效由组件库提供。四个主页面保留各自的滚动位置，可在设置中调整底栏和浮动控件的透光与模糊程度。视觉参考 [FlClash 的浮动底栏](https://github.com/chen08209/FlClash) 和 [WWDC26 的界面演示](https://developer.apple.com/videos/play/wwdc2026/269/?time=132)。
 
 内容分组使用连续曲线，分段选择和操作按钮使用胶囊形。返回按钮与正文使用 20 dp 的起始边距。内页大标题沿正文边缘展开，滚动时缩为工具栏标题。玻璃表面默认使用较不透明的色调，滚入工具栏的内容逐步模糊。形状规则参考 [Apple 的 Liquid Glass 迁移指南](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass) 和 [同心圆角文档](https://developer.apple.com/documentation/swiftui/concentricrectangle)，半径按 Android 布局适配。
 

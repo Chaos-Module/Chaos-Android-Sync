@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
@@ -49,39 +50,58 @@ class AppButton extends StatelessWidget {
     }
     final colors = Theme.of(context).colorScheme;
     final primary = style == AppButtonStyle.primary;
-    return CupertinoButton(
-      onPressed: onPressed,
-      minimumSize: const Size(44, 44),
-      padding: EdgeInsets.symmetric(
-        horizontal: style == AppButtonStyle.plain ? 10 : 17,
-        vertical: 9,
-      ),
-      borderRadius: BorderRadius.circular(999),
+    final foreground = onPressed == null
+        ? colors.onSurfaceVariant
+        : style == AppButtonStyle.destructive
+            ? colors.error
+            : primary
+                ? colors.onPrimary
+                : colors.primary;
+    final text = Theme.of(context).textTheme.labelLarge ?? const TextStyle();
+    return GlassButton.custom(
+      onTap: onPressed ?? () {},
+      enabled: onPressed != null,
+      style: switch (style) {
+        AppButtonStyle.primary => GlassButtonStyle.prominent,
+        AppButtonStyle.plain => GlassButtonStyle.transparent,
+        _ => GlassButtonStyle.filled,
+      },
+      shape: const LiquidRoundedSuperellipse(borderRadius: 28),
+      surfaceStyle: GlassSurfaceStyle.solid,
       color: switch (style) {
-        AppButtonStyle.primary => colors.primary,
-        AppButtonStyle.plain => null,
+        AppButtonStyle.primary =>
+          onPressed == null ? colors.surfaceContainerHigh : colors.primary,
         AppButtonStyle.destructive => colors.errorContainer,
+        AppButtonStyle.plain => null,
         _ => colors.surfaceContainerHigh,
       },
-      disabledColor: colors.surfaceContainerHigh,
-      foregroundColor: onPressed == null
-          ? colors.onSurfaceVariant
-          : style == AppButtonStyle.destructive
-              ? colors.error
-              : primary
-                  ? colors.onPrimary
-                  : colors.primary,
-      child: leading == null
-          ? label
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                leading,
-                const SizedBox(width: 7),
-                Flexible(child: label),
-              ],
+      interactionScale: animationsEnabled(context) ? null : 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: style == AppButtonStyle.plain ? 10 : 17,
+            vertical: 9,
+          ),
+          child: DefaultTextStyle.merge(
+            style: text.copyWith(color: foreground),
+            child: IconTheme.merge(
+              data: IconThemeData(color: foreground),
+              child: leading == null
+                  ? label
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        leading,
+                        const SizedBox(width: 7),
+                        Flexible(child: label),
+                      ],
+                    ),
             ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -155,41 +175,30 @@ class AppTextField extends StatelessWidget {
           ),
         Semantics(
           label: label,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: colors.surfaceContainerHigh,
-                shape: ApplePalette.insetShape(ApplePalette.groupRadius, 12,
-                        minimum: 16)
-                    .copyWith(
-                        side: hasError
-                            ? BorderSide(color: colors.error)
-                            : BorderSide.none),
-              ),
-              child: CupertinoTextField(
-                controller: controller,
-                focusNode: focusNode,
-                enabled: enabled,
-                autofocus: autofocus,
-                autocorrect: autocorrect,
-                enableSuggestions: enableSuggestions,
-                textInputAction: textInputAction,
-                inputFormatters: inputFormatters,
-                cursorColor: colors.primary,
-                style: inputStyle?.copyWith(
-                    color:
-                        enabled ? colors.onSurface : colors.onSurfaceVariant),
-                placeholder: decoration.hintText,
-                placeholderStyle:
-                    inputStyle?.copyWith(color: colors.onSurfaceVariant),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: null,
-                onChanged: onChanged,
-                onSubmitted: onSubmitted,
-              ),
-            ),
+          child: GlassTextField(
+            controller: controller,
+            focusNode: focusNode,
+            enabled: enabled,
+            autofocus: autofocus,
+            autocorrect: autocorrect,
+            enableSuggestions: enableSuggestions,
+            textInputAction: textInputAction,
+            inputFormatters: inputFormatters,
+            minHeight: 44,
+            textStyle: inputStyle?.copyWith(
+                color: enabled ? colors.onSurface : colors.onSurfaceVariant),
+            placeholder: decoration.hintText,
+            placeholderStyle:
+                inputStyle?.copyWith(color: colors.onSurfaceVariant),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+            surfaceStyle: GlassSurfaceStyle.solid,
+            color: colors.surfaceContainerHigh,
+            interactionBehavior: animationsEnabled(context)
+                ? GlassInteractionBehavior.full
+                : GlassInteractionBehavior.none,
+            onChanged: onChanged,
+            onSubmitted: onSubmitted,
           ),
         ),
         if (detail != null || counter != null)
@@ -247,20 +256,22 @@ class AppCloseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final apple = ApplePalette.isActive(context);
     final colors = Theme.of(context).colorScheme;
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: tooltip,
-      style: apple
-          ? IconButton.styleFrom(
-              backgroundColor: colors.surfaceContainerHigh,
-              foregroundColor: colors.onSurfaceVariant,
-              minimumSize: const Size.square(44),
-              shape: const CircleBorder(),
-            )
-          : null,
-      icon: apple
-          ? const Icon(CupertinoIcons.xmark, size: 17)
-          : const Icon(Icons.close),
+    if (!apple) {
+      return IconButton(
+          onPressed: onPressed,
+          tooltip: tooltip,
+          icon: const Icon(Icons.close));
+    }
+    return Tooltip(
+      message: tooltip,
+      child: GlassIconButton(
+        onPressed: onPressed,
+        icon: const Icon(CupertinoIcons.xmark),
+        iconColor: colors.onSurfaceVariant,
+        iconSize: 17,
+        surfaceStyle: GlassSurfaceStyle.solid,
+        color: colors.surfaceContainerHigh,
+      ),
     );
   }
 }
@@ -288,17 +299,6 @@ class AppInfoSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (apple)
-            Center(
-              child: Container(
-                width: 34,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
           Row(
             children: [
               Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
@@ -324,11 +324,7 @@ class AppInfoSheet extends StatelessWidget {
       minimum: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       child: SingleChildScrollView(
         child: apple
-            ? GlassSurface(
-                shape: ApplePalette.sheetShape,
-                panel: true,
-                child: contents,
-              )
+            ? contents
             : PaperCard(
                 padding: EdgeInsets.zero,
                 child: contents,
@@ -336,6 +332,25 @@ class AppInfoSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> showAppInfoSheet(BuildContext context, WidgetBuilder builder) {
+  if (ApplePalette.isActive(context)) {
+    return GlassSheet.show<void>(
+      context: context,
+      builder: builder,
+      settings: appGlassSettings(context, panel: true),
+      padding: EdgeInsets.zero,
+      isScrollable: false,
+    );
+  }
+  return showModalBottomSheet<void>(
+    context: context,
+    builder: builder,
+    isScrollControlled: true,
+    sheetAnimationStyle: sheetAnimationStyle(context),
+    backgroundColor: Colors.transparent,
+  );
 }
 
 class AppAlert extends StatelessWidget {
@@ -355,58 +370,22 @@ class AppAlert extends StatelessWidget {
   final bool destructive;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
-      backgroundColor: Colors.transparent,
-      shape: ApplePalette.sheetShape,
-      clipBehavior: Clip.antiAlias,
-      child: GlassSurface(
-        shape: ApplePalette.sheetShape,
-        panel: true,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 338),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(title,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleLarge),
-                const SizedBox(height: 10),
-                content,
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: AppButtonStyle.secondary,
-                        label: const Text('取消', textAlign: TextAlign.center),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: AppButton(
-                        onPressed: onConfirm,
-                        style: destructive
-                            ? AppButtonStyle.destructive
-                            : AppButtonStyle.primary,
-                        label: Text(action, textAlign: TextAlign.center),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+  Widget build(BuildContext context) => GlassDialog(
+        title: title,
+        content: content,
+        settings: appGlassSettings(context, panel: true),
+        actionTextStyle: Theme.of(context).textTheme.labelLarge,
+        actions: [
+          GlassDialogAction(
+              label: '取消', onPressed: () => Navigator.of(context).pop()),
+          GlassDialogAction(
+            label: action,
+            onPressed: onConfirm,
+            isDestructive: destructive,
+            isPrimary: !destructive,
           ),
-        ),
-      ),
-    );
-  }
+        ],
+      );
 }
 
 Future<bool?> showAppConfirmation({
@@ -455,98 +434,24 @@ Future<T?> showAppActionSheet<T>(
   BuildContext context, {
   required String title,
   required List<AppActionSheetItem<T>> items,
-}) =>
-    showGeneralDialog<T>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: '关闭操作菜单',
-      transitionDuration: animationsEnabled(context)
-          ? const Duration(milliseconds: 280)
-          : Duration.zero,
-      barrierColor: Colors.black.withValues(alpha: 0.32),
-      pageBuilder: (dialog, _, __) {
-        final theme = Theme.of(dialog);
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: SafeArea(
-              minimum: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: SingleChildScrollView(
-                child: GlassSurface(
-                  shape: ApplePalette.sheetShape,
-                  panel: true,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 11),
-                          child: Text(title,
-                              textAlign: TextAlign.start,
-                              style: theme.textTheme.titleMedium),
-                        ),
-                        Material(
-                          color: theme.colorScheme.surfaceContainerHigh
-                              .withValues(alpha: 0.83),
-                          shape: ApplePalette.insetShape(
-                              ApplePalette.sheetRadius, 14),
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final (index, item) in items.indexed) ...[
-                                if (index > 0)
-                                  const Divider(
-                                      height: 1, indent: 14, endIndent: 14),
-                                CupertinoButton(
-                                  onPressed: () =>
-                                      Navigator.of(dialog).pop(item.value),
-                                  minimumSize: const Size(44, 50),
-                                  foregroundColor: item.destructive
-                                      ? theme.colorScheme.error
-                                      : theme.colorScheme.onSurface,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 15, vertical: 10),
-                                  child: Row(children: [
-                                    if (item.icon case final icon?) ...[
-                                      AppIcon(icon, size: 20),
-                                      const SizedBox(width: 12),
-                                    ],
-                                    Expanded(child: Text(item.label)),
-                                  ]),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        AppButton(
-                          onPressed: () => Navigator.of(dialog).pop(),
-                          style: AppButtonStyle.secondary,
-                          label: const Text('取消'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (_, animation, __, child) {
-        final eased = animation.drive(CurveTween(curve: Curves.easeOutCubic));
-        return FadeTransition(
-          opacity: eased,
-          child: SlideTransition(
-            position: Tween(begin: const Offset(0, 0.16), end: Offset.zero)
-                .animate(eased),
-            child: child,
-          ),
-        );
-      },
-    );
+}) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return showGlassConfirmationDialog<T>(
+    context: context,
+    title: title,
+    cancelLabel: '取消',
+    showCancelButton: true,
+    settings: appGlassSettings(context, panel: true),
+    actionTextStyle: Theme.of(context).textTheme.labelLarge,
+    actions: [
+      for (final item in items)
+        GlassConfirmationDialogAction(
+          label: item.label,
+          icon: item.icon == null ? null : AppIcon(item.icon!, size: 19),
+          isDestructive: item.destructive,
+          dismissOnPress: false,
+          onPressed: () => navigator.pop(item.value),
+        ),
+    ],
+  );
+}

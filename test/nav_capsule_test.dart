@@ -16,7 +16,7 @@ const _items = <NavItem>[
   (label: '设备', icon: Icons.watch_outlined, activeIcon: Icons.watch),
 ];
 
-final _lens = find.byKey(const ValueKey('dock-selection-lens'));
+Finder _tab(String label) => find.bySemanticsLabel(label).first;
 
 Future<void> _show(
   WidgetTester tester,
@@ -51,69 +51,52 @@ Future<void> _show(
 }
 
 void main() {
-  testWidgets('玻璃透镜按下浮起、跟随横拖、松手再选中页签', (tester) async {
+  testWidgets('库底栏在松手后更新已选页签', (tester) async {
     final changes = <int>[];
     await _show(tester, changes);
-    final dock = tester.getRect(find.byType(NavCapsule));
-    final initial = tester.getRect(_lens);
-    expect(dock.width, inInclusiveRange(344.0, 360.0));
-    expect(find.byType(AdaptiveGlass), findsOneWidget);
-
-    final touch = await tester.startGesture(initial.center);
-    await tester.pump(const Duration(milliseconds: 130));
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(tester.getRect(_lens).height, greaterThan(initial.height + 6));
-    expect(tester.getCenter(_lens).dy, lessThan(initial.center.dy));
-    expect(find.byType(AdaptiveGlass), findsNWidgets(2));
-    expect(changes, isEmpty);
-
-    final slot =
-        tester.getCenter(find.bySemanticsLabel('商店')).dx - initial.center.dx;
-    await touch.moveBy(Offset(slot * 2, 0));
-    await tester.pump();
+    final bar = find.byType(GlassTabBar);
+    expect(tester.widget<GlassTabBar>(bar).selectedIndex, 0);
+    final start = tester.getCenter(_tab('首页'));
+    final end = tester.getCenter(_tab('设置'));
+    final touch = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 140));
+    await touch.moveBy((end - start) / 2);
+    await tester.pump(const Duration(milliseconds: 30));
+    await touch.moveBy((end - start) / 2);
     await tester.pump(const Duration(milliseconds: 180));
-    expect(
-        tester.getCenter(_lens).dx, closeTo(initial.center.dx + slot * 2, 2));
     expect(changes, isEmpty);
-
     await touch.up();
     await tester.pumpAndSettle();
     expect(changes, [2]);
-    expect(
-        tester.getCenter(_lens).dx, closeTo(initial.center.dx + slot * 2, 1));
-    expect(tester.getSize(_lens).height, initial.height);
-    expect(find.byType(AdaptiveGlass), findsOneWidget);
+    expect(tester.widget<GlassTabBar>(bar).selectedIndex, 2);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('高对比度和减少动态效果时仍可通过语义选中页签', (tester) async {
+  testWidgets('高对比度及减少动画时底栏保留无文字语义和返回结果', (tester) async {
     final changes = <int>[];
     await _show(tester, changes,
         reduceMotion: true, highContrast: true, labels: false);
-    final initial = tester.getRect(_lens);
-    final device = find.bySemanticsLabel('设备');
     expect(find.text('设备'), findsNothing);
-    expect(find.byType(AdaptiveGlass), findsNothing);
-    await tester.tap(device);
+    expect(find.byType(GlassTabBar), findsNothing);
+    expect(find.byType(PaperNavCapsule), findsOneWidget);
+    await tester.tap(_tab('设备'));
     await tester.pump();
     expect(changes, [3]);
-    expect(tester.getCenter(_lens).dx, closeTo(tester.getCenter(device).dx, 1));
-    expect(tester.getRect(_lens).height, initial.height);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('系统取消拖动后回到当前页签', (tester) async {
+  testWidgets('系统取消底栏手势时保留已选页签', (tester) async {
     final changes = <int>[];
     await _show(tester, changes);
-    final initial = tester.getCenter(_lens);
-    final touch = await tester.startGesture(initial);
-    await touch.moveBy(const Offset(146, 0));
+    final touch = await tester.startGesture(tester.getCenter(_tab('首页')));
+    await touch.moveBy(const Offset(65, 0));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(tester.getCenter(_lens).dx, greaterThan(initial.dx + 100));
+    await touch.moveBy(const Offset(95, 0));
+    await tester.pump(const Duration(milliseconds: 100));
     await touch.cancel();
     await tester.pumpAndSettle();
     expect(changes, isEmpty);
-    expect(tester.getCenter(_lens).dx, closeTo(initial.dx, 1));
+    expect(
+        tester.widget<GlassTabBar>(find.byType(GlassTabBar)).selectedIndex, 0);
   });
 }

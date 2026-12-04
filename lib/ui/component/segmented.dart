@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
@@ -31,6 +32,31 @@ class Segmented<T extends Object> extends StatelessWidget {
     final apple = ApplePalette.isActive(context);
     final keys = items.keys.toList();
     final index = keys.indexOf(value);
+    final labelStyle = theme.textTheme.labelLarge;
+    final labelSize = labelStyle?.fontSize ?? 15;
+    final scaled = MediaQuery.textScalerOf(context).scale(labelSize);
+    if (apple &&
+        keys.length >= 2 &&
+        keys.length <= 6 &&
+        index >= 0 &&
+        scaled <= labelSize * 1.45 &&
+        motion) {
+      return GlassSegmentedControl(
+        segments: [
+          for (final item in items.entries)
+            GlassSegment(id: item.key, label: item.value),
+        ],
+        selectedIndex: index,
+        onSegmentSelected: (index) => onChanged(keys[index]),
+        height: scaled > labelSize ? 48 : 44,
+        backgroundColor: tone.capsule,
+        indicatorColor: tone.card,
+        selectedTextStyle: labelStyle?.copyWith(
+            color: tone.onField, fontWeight: FontWeight.w700),
+        unselectedTextStyle: labelStyle?.copyWith(
+            color: tone.muted, fontWeight: FontWeight.w500),
+      );
+    }
     final offset = keys.length == 1 ? 0.0 : 2 * index / (keys.length - 1) - 1;
     final thumb = apple && theme.brightness == Brightness.dark
         ? Color.lerp(tone.capsule, tone.onField, 0.15)!

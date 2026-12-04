@@ -3,6 +3,7 @@ import 'package:chaos_bandpack/ui/component/nav_capsule.dart';
 import 'package:chaos_bandpack/ui/component/nav_rail.dart';
 import 'package:chaos_bandpack/ui/prefs.dart';
 import 'package:chaos_bandpack/ui/theme/paper_palette.dart';
+import 'package:chaos_bandpack/ui/theme/tone.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,11 +16,14 @@ void main() {
     tester.view.physicalSize = Size(width * 2, height * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
+    final prefs = UiPrefs.instance
+      ..setStyle(ThemeStyle.paper)
+      ..setNavGlass(false);
     await tester.pumpWidget(
       // 生产里 UiPrefsScope 在 MaterialApp 外面; 测试也得包上, 否则改偏好
       // 不会触发重建, 侧栏收起这类交互就测不出来。
       UiPrefsScope(
-        prefs: UiPrefs.instance,
+        prefs: prefs,
         child: MaterialApp(
           theme: PaperPalette.theme(Brightness.light),
           home: const ChaosApp(),

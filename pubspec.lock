@@ -300,10 +300,10 @@ packages:
     dependency: "direct main"
     description:
       name: liquid_glass_widgets
-      sha256: ec477e8724e9e74576dbfec1fd083591acb618e64c87d4f826ccfa4d44e07c11
+      sha256: d344fe1a71b405a31efd121ed42853e78fbc2d84f7dfc203c1f28034a47c9ba0
       url: "https://pub.dev"
     source: hosted
-    version: "1.19.0"
+    version: "1.25.2"
   listen:
     dependency: transitive
     description:

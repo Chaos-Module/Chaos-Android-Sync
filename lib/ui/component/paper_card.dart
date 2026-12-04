@@ -1,5 +1,6 @@
-import 'package:flutter/cupertino.dart' show CupertinoColors, CupertinoSwitch;
+import 'package:flutter/cupertino.dart' show CupertinoColors;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
@@ -35,14 +36,28 @@ class PaperCard extends StatelessWidget {
     final BorderRadius radius = BorderRadius.circular(PaperPalette.shapeLg);
     final Widget inner = Padding(padding: padding, child: child);
     if (ApplePalette.isActive(context)) {
-      return Material(
+      final child = GlassContainer.card(
+        padding: EdgeInsets.zero,
         color: tone.card,
-        shape: border
-            ? appleShape.copyWith(side: BorderSide(color: s.outlineVariant))
-            : appleShape,
+        surfaceStyle: GlassSurfaceStyle.solid,
+        shape: LiquidRoundedSuperellipse(
+          borderRadius: appleShape.borderRadius.resolve(Directionality.of(context)).topLeft.x,
+        ),
         clipBehavior: Clip.antiAlias,
-        child: onTap == null ? inner : InkWell(onTap: onTap, child: inner),
+        child: Material(
+          type: MaterialType.transparency,
+          child: onTap == null ? inner : InkWell(onTap: onTap, child: inner),
+        ),
       );
+      return border
+          ? DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: ShapeDecoration(
+                shape: appleShape.copyWith(side: BorderSide(color: s.outlineVariant)),
+              ),
+              child: child,
+            )
+          : child;
     }
     return AnimatedContainer(
       duration: animationsEnabled(context)
@@ -80,11 +95,11 @@ class AppSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     if (ApplePalette.isActive(context)) {
       final colors = Theme.of(context).colorScheme;
-      return CupertinoSwitch(
+      return GlassSwitch(
         value: value,
         onChanged: onChanged,
-        activeTrackColor: CupertinoColors.systemGreen,
-        inactiveTrackColor: colors.surfaceContainerHighest,
+        activeColor: CupertinoColors.systemGreen,
+        inactiveColor: colors.surfaceContainerHighest,
       );
     }
     return Switch.adaptive(value: value, onChanged: onChanged);

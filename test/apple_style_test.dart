@@ -39,10 +39,12 @@ Future<UiPrefs> _boot(
   return prefs;
 }
 
-Finder _appTab(String label) => find.descendant(
+Finder _appTab(String label) => find
+    .descendant(
       of: find.byType(NavCapsule),
-      matching: find.text(label),
-    );
+      matching: find.bySemanticsLabel(label),
+    )
+    .first;
 
 class _Files extends Fake implements FileEngine {
   String? name = 'index.txt';
@@ -136,8 +138,8 @@ void main() {
     expect(prefs.style, ThemeStyle.apple);
     await tester.tap(find.text('字体制作'));
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoButton), findsWidgets);
-    expect(find.byType(CupertinoTextField), findsWidgets);
+    expect(find.byType(GlassButton), findsWidgets);
+    expect(find.byType(GlassTextField), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -157,10 +159,13 @@ void main() {
 
     await tester.longPress(find.text('index.txt'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(CupertinoButton, '重命名'), findsOneWidget);
+    expect(find.text('重命名'), findsOneWidget);
     await tester.tap(find.text('重命名'));
     await tester.pumpAndSettle();
-    final field = find.byType(CupertinoTextField);
+    final field = find.descendant(
+      of: find.byType(GlassTextField),
+      matching: find.byType(EditableText),
+    );
     await tester.enterText(field, 'log.txt');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
@@ -173,14 +178,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
-      final dialog = find.byType(AppAlert);
+      final dialog = find.byType(GlassDialog);
       expect(dialog, findsOneWidget);
       final confirm = find.descendant(
         of: dialog,
-        matching: find.widgetWithText(AppButton, '删除'),
+        matching: find.text('删除'),
       );
-      expect(
-          tester.widget<AppButton>(confirm).style, AppButtonStyle.destructive);
+      expect(tester.widget<GlassDialog>(dialog).actions.last.isDestructive,
+          isTrue);
       await tester.tap(cancel ? find.text('取消').last : confirm);
       await tester.pumpAndSettle();
       expect(find.text('log.txt'), cancel ? findsOneWidget : findsNothing);
@@ -194,12 +199,12 @@ void main() {
     expect(prefs.style, ThemeStyle.apple);
     final nav = find.byType(NavCapsule);
     expect(ApplePalette.isActive(tester.element(nav)), isTrue);
-    expect(find.descendant(of: nav, matching: find.byType(AdaptiveGlass)),
+    expect(find.descendant(of: nav, matching: find.byType(GlassTabBar)),
         findsOneWidget);
 
     await tester.tap(_appTab('设置'));
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoSwitch), findsWidgets);
+    expect(find.byType(GlassSwitch), findsWidgets);
     expect(find.byType(Segmented<ThemeStyle>), findsOneWidget);
     await tester.tap(find.text('纸片'));
     await tester.pumpAndSettle();
@@ -243,7 +248,7 @@ void main() {
     expect(tester.getTopLeft(back).dx, 20);
     expect(
         ModalRoute.of(tester.element(back)), isA<CupertinoPageRoute<void>>());
-    expect(find.byType(SliverAppBar), findsOneWidget);
+    expect(find.byType(GlassAppBar), findsOneWidget);
     await tester.dragFrom(const Offset(2, 295), const Offset(340, 0));
     await tester.pumpAndSettle();
     expect(find.text('选择 TTF / OTF'), findsNothing);
@@ -275,18 +280,18 @@ void main() {
     ));
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    final drawer = find.byType(ResizablePluginDrawer);
-    expect(tester.getSize(drawer).height, 480);
-    final handle = find.bySemanticsLabel('调整抽屉高度');
+    final drawer = find.byType(GlassModalSheet);
+    expect(tester.widget<GlassModalSheet>(drawer).halfSize, 0.6);
+    final handle = find.bySemanticsLabel('Drag handle');
+    final initial = tester.getCenter(handle).dy;
     final drag = await tester.startGesture(tester.getCenter(handle));
     await drag.moveBy(const Offset(0, 120));
     await tester.pump();
     await drag.moveBy(const Offset(0, 40));
     await tester.pump();
-    expect(tester.getSize(drawer).height, lessThan(440));
     await drag.up();
     await tester.pumpAndSettle();
-    expect(tester.getSize(drawer).height, closeTo(320, 1));
+    expect(tester.getCenter(handle).dy, greaterThan(initial + 100));
     expect(tester.takeException(), isNull);
   });
 

@@ -90,6 +90,8 @@ abstract final class ApplePalette {
         brightness: brightness,
         primaryColor: accent,
         textTheme: CupertinoTextThemeData(
+          textStyle: typography.bodyLarge
+              ?.copyWith(fontFamily: PaperPalette.fontFamily),
           actionTextStyle: typography.labelLarge?.copyWith(
             fontFamily: PaperPalette.fontFamily,
             fontSize: 15,

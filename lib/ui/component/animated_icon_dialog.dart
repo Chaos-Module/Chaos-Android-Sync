@@ -6,7 +6,6 @@ import 'package:flutter/material.dart' hide Animation;
 
 import '../../icon/dgf1.dart';
 import '../theme/apple_palette.dart';
-import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 import 'app_controls.dart';
@@ -18,12 +17,9 @@ import 'app_icons.dart';
 /// 每帧时长放一遍。播放节奏跟着设备的定时器走, 导出仍按帧表里的原始时长。
 Future<void> showAnimatedIconDialog(BuildContext context,
     {required Uint8List bytes}) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    sheetAnimationStyle: sheetAnimationStyle(context),
-    backgroundColor: Colors.transparent,
-    builder: (BuildContext ctx) => _AnimatedIconSheet(bytes: bytes),
+  return showAppInfoSheet(
+    context,
+    (context) => _AnimatedIconSheet(bytes: bytes),
   );
 }
 
@@ -212,7 +208,8 @@ class _AnimatedIconSheetState extends State<_AnimatedIconSheet> {
               AppButton(
                 style: AppButtonStyle.plain,
                 onPressed: _toggle,
-                icon: AppIcon(_playing ? AppIcons.pause : AppIcons.play, size: 18),
+                icon: AppIcon(_playing ? AppIcons.pause : AppIcons.play,
+                    size: 18),
                 label: Text(_playing ? '暂停' : '播放'),
               ),
               AppButton(

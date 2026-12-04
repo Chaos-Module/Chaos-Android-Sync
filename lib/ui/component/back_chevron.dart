@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
@@ -20,6 +22,19 @@ class BackChevron extends StatelessWidget {
   Widget build(BuildContext context) {
     final PageTone tone = ToneScope.of(context);
     final apple = ApplePalette.isActive(context);
+    if (apple) {
+      return Tooltip(
+        message: '返回',
+        child: GlassIconButton(
+          onPressed: onTap,
+          icon: const Icon(CupertinoIcons.chevron_back),
+          iconSize: 19,
+          iconColor: onTap == null ? tone.muted : tone.onField,
+          settings: appGlassSettings(context),
+          useOwnLayer: true,
+        ),
+      );
+    }
     final button = InkWell(
       onTap: onTap,
       child: SizedBox.square(
@@ -36,14 +51,12 @@ class BackChevron extends StatelessWidget {
       enabled: onTap != null,
       child: Tooltip(
         message: '返回',
-        child: apple
-            ? GlassSurface(shape: const CircleBorder(), child: button)
-            : Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
-                clipBehavior: Clip.antiAlias,
-                child: button,
-              ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
+          clipBehavior: Clip.antiAlias,
+          child: button,
+        ),
       ),
     );
   }

@@ -1,4 +1,4 @@
-import 'dart:ui' show ImageFilter, lerpDouble;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'package:flutter/material.dart';
 
@@ -51,7 +51,9 @@ class MakerScaffold extends StatefulWidget {
   State<MakerScaffold> createState() => _MakerScaffoldState();
 }
 
-class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProviderStateMixin {
+class _MakerScaffoldState extends State<MakerScaffold>
+    with SingleTickerProviderStateMixin {
+  late final _glassTitle = GlassLargeTitleController();
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 460),
@@ -65,6 +67,7 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
 
   @override
   void dispose() {
+    _glassTitle.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -79,15 +82,21 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
     final bool rail = Layout.isRail(context);
     final bool apple = ApplePalette.isActive(context);
     final prefs = UiPrefsScope.of(context);
-    final double chromeReserve = apple && widget.navReserve && !rail && prefs.navGlass
-        ? NavCapsule.heightOf(context, prefs.navLabels) + NavCapsule.bottomInset(context) + 18
-        : 0;
+    final double chromeReserve =
+        apple && widget.navReserve && !rail && prefs.navGlass
+            ? NavCapsule.heightOf(context, prefs.navLabels) +
+                NavCapsule.bottomInset(context) +
+                18
+            : 0;
     final double tail = bar
         ? (widget.navReserve ? 150 : 96)
-        : (widget.navReserve ? (rail ? 40 : (chromeReserve > 120 ? chromeReserve : 120)) : 32);
+        : (widget.navReserve
+            ? (rail ? 40 : (chromeReserve > 120 ? chromeReserve : 120))
+            : 32);
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final double barPad =
-        widget.navReserve && !rail ? 104 : 20 + MediaQuery.paddingOf(context).bottom;
+    final double barPad = widget.navReserve && !rail
+        ? 104
+        : 20 + MediaQuery.paddingOf(context).bottom;
     final footer = bar ? _footer(tone, barPad) : null;
 
     if (apple) {
@@ -109,7 +118,8 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
         final double t = Curves.easeOutCubic.transform(_c.value);
         return Opacity(
           opacity: t,
-          child: Transform.translate(offset: Offset(0, (1 - t) * 24), child: child),
+          child: Transform.translate(
+              offset: Offset(0, (1 - t) * 24), child: child),
         );
       },
       child: Column(
@@ -129,13 +139,15 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
                       children: <Widget>[
                         Text(
                           widget.title,
-                          style: theme.textTheme.headlineSmall?.copyWith(color: tone.onField),
+                          style: theme.textTheme.headlineSmall
+                              ?.copyWith(color: tone.onField),
                         ),
                         if (widget.subtitle != null) ...<Widget>[
                           const SizedBox(height: 4),
                           Text(
                             widget.subtitle!,
-                            style: theme.textTheme.bodySmall?.copyWith(color: tone.muted),
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: tone.muted),
                           ),
                         ],
                       ],
@@ -149,7 +161,8 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
           Expanded(
             child: _center(
               ListView(
-                padding: EdgeInsets.fromLTRB(Layout.gutter, 10, Layout.gutter, tail),
+                padding:
+                    EdgeInsets.fromLTRB(Layout.gutter, 10, Layout.gutter, tail),
                 children: _spaced(widget.children),
               ),
             ),
@@ -167,105 +180,64 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
   }
 
   Widget _applePage(PageTone tone, ThemeData theme, double tail) {
-    final isRoot = widget.leading == null && widget.actions.isEmpty;
-    final scale = MediaQuery.textScalerOf(context);
-    final double toolbarHeight = 52 + (scale.scale(20) - 20).clamp(0, 28);
-    return CustomScrollView(
-      key: PageStorageKey(widget.title),
-      slivers: [
-        SliverAppBar(
-          primary: false,
-          pinned: true,
-          automaticallyImplyLeading: false,
-          clipBehavior: Clip.hardEdge,
-          leadingWidth: widget.leading == null ? null : Layout.gutter + 44,
-          leading: widget.leading == null
-              ? null
-              : Padding(
-                  padding: const EdgeInsetsDirectional.only(start: Layout.gutter),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: widget.leading,
-                  ),
+    final toolbarHeight = 52.0 +
+        (MediaQuery.textScalerOf(context).scale(20) - 20).clamp(0.0, 20.0);
+    return GlassScaffold(
+      appBarHeight: toolbarHeight,
+      extendBody: false,
+      topEdgeFade: false,
+      bottomEdgeFade: false,
+      backgroundColor: tone.field,
+      appBar: GlassAppBar(
+        toolbarHeight: toolbarHeight,
+        padding: const EdgeInsets.symmetric(horizontal: Layout.gutter),
+        title: Text(
+          widget.title,
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
+          style: theme.textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        leading: widget.leading,
+        actions: widget.actions.isEmpty
+            ? null
+            : [
+                GlassSurface(
+                  shape: const StadiumBorder(),
+                  child: Row(
+                      mainAxisSize: MainAxisSize.min, children: widget.actions),
                 ),
-          actions: [
-            if (widget.actions.isNotEmpty)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: Layout.gutter),
-                child: Center(
-                  child: GlassSurface(
-                    shape: const StadiumBorder(),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
-                  ),
-                ),
-              ),
-          ],
-          toolbarHeight: toolbarHeight,
-          expandedHeight: isRoot ? toolbarHeight + 30 : toolbarHeight + 43,
-          backgroundColor: Colors.transparent,
-          foregroundColor: tone.onField,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          flexibleSpace: Builder(
-            builder: (context) {
-              final toolbar = context.dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
-              final collapseRange = toolbar.maxExtent - toolbar.minExtent;
-              final collapse = collapseRange == 0
-                  ? 1.0
-                  : ((toolbar.maxExtent - toolbar.currentExtent) / collapseRange).clamp(0.0, 1.0);
-              final compact = Curves.easeInOut.transform(collapse);
-              final controls = Layout.gutter + widget.actions.length * 47;
-              final available = MediaQuery.sizeOf(context).width * 0.37;
-              const backClearance = Layout.gutter + 49;
-              final margin = isRoot
-                  ? Layout.gutter
-                  : controls.clamp(backClearance, available.clamp(backClearance, 155.0));
-              final titleStyle = TextStyle.lerp(
-                theme.textTheme.headlineLarge,
-                theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                compact,
-              );
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  _AppleScrollEdge(color: tone.field, collapse: collapse),
+              ],
+        largeTitleController: _glassTitle,
+      ),
+      body: CustomScrollView(
+        key: PageStorageKey(widget.title),
+        controller: _glassTitle.scrollController,
+        slivers: [
+          GlassLargeTitle(
+            text: widget.title,
+            controller: _glassTitle,
+            color: tone.onField,
+            padding: const EdgeInsetsDirectional.fromSTEB(
+                Layout.gutter, 0, Layout.gutter, 6),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(Layout.gutter, 4, Layout.gutter, tail),
+            sliver: SliverList.list(
+              children: [
+                if (widget.subtitle case final subtitle?)
                   Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: lerpDouble(Layout.gutter, margin, compact)!,
-                    ).copyWith(bottom: 6 * (1 - compact)),
-                    child: Align(
-                      alignment: AlignmentDirectional(-1 + compact, 1 - compact),
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          widget.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textScaler: scale.clamp(maxScaleFactor: 1.35),
-                          style: titleStyle?.copyWith(color: tone.onField),
-                        ),
-                      ),
-                    ),
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(subtitle,
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: tone.muted)),
                   ),
-                ],
-              );
-            },
+                ..._spaced(widget.children),
+              ],
+            ),
           ),
-        ),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(Layout.gutter, 4, Layout.gutter, tail),
-          sliver: SliverList.list(
-            children: [
-              if (widget.subtitle case final subtitle?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted)),
-                ),
-              ..._spaced(widget.children),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -281,7 +253,8 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
         padding: const EdgeInsets.only(top: 26),
         child: _center(
           Padding(
-            padding: EdgeInsets.fromLTRB(Layout.gutter, 0, Layout.gutter, barPad),
+            padding:
+                EdgeInsets.fromLTRB(Layout.gutter, 0, Layout.gutter, barPad),
             child: widget.bottomBar!,
           ),
         ),
@@ -301,38 +274,6 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
       );
 }
 
-class _AppleScrollEdge extends StatelessWidget {
-  const _AppleScrollEdge({required this.color, required this.collapse});
-
-  final Color color;
-  final double collapse;
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.highContrastOf(context)) return ColoredBox(color: color);
-    if (collapse == 0) return const SizedBox.expand();
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14 * collapse, sigmaY: 14 * collapse),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                color.withValues(alpha: 0.98 * collapse),
-                color.withValues(alpha: 0.92 * collapse),
-                color.withValues(alpha: 0.72 * collapse),
-              ],
-              stops: const [0, 0.73, 1],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 给内容块之间补留白。[SectionLabel] 自带上下留白, 挨着它就不再叠。
 List<Widget> _spaced(List<Widget> children) {
   final List<Widget> out = <Widget>[];
@@ -347,7 +288,12 @@ List<Widget> _spaced(List<Widget> children) {
 
 /// 首页用的逐块入场: 包一层 [EnterLayer], 由外部的 controller 驱动。
 class StaggerIn extends StatelessWidget {
-  const StaggerIn({required this.controller, required this.index, required this.child, this.count = 6, super.key});
+  const StaggerIn(
+      {required this.controller,
+      required this.index,
+      required this.child,
+      this.count = 6,
+      super.key});
 
   final AnimationController controller;
   final int index;
@@ -356,7 +302,8 @@ class StaggerIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!animationsEnabled(context) || ApplePalette.isActive(context)) return child;
+    if (!animationsEnabled(context) || ApplePalette.isActive(context))
+      return child;
     final EnterStep step = EnterStep(controller, count: count);
     return EnterLayer(t: step.of(index), child: child);
   }

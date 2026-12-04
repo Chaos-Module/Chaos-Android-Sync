@@ -17,6 +17,7 @@ Future<void> main() async {
   PreviewFactory.fontFamily = 'MiSans';
   final UiPrefs prefs = await UiPrefs.load();
   runApp(LiquidGlassWidgets.wrap(
+    theme: const GlassThemeData.ios27(),
     // MaterialApp 的 ThemeMode 与系统明暗可能不一致, 交给玻璃组件按主题走。
     brightnessResolver: Theme.maybeBrightnessOf,
     child: ChaosBandpackApp(prefs: prefs),

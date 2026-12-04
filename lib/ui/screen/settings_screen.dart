@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart' show CupertinoSlider;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../font/charset.dart';
 import '../component/maker_scaffold.dart';
@@ -8,6 +8,7 @@ import '../component/paper_card.dart';
 import '../prefs.dart';
 import '../theme/paper_palette.dart';
 import '../theme/apple_palette.dart';
+import '../theme/motion.dart';
 import '../theme/tone.dart';
 
 /// 设置页: 外观 / 制作默认值 / 关于。
@@ -238,9 +239,12 @@ class _GlassSlider extends StatelessWidget {
             label: label,
             child: SizedBox(
               width: double.infinity,
-              child: CupertinoSlider(
+              child: GlassSlider(
                 value: value.toDouble(), min: 0, max: 100, divisions: 20,
                 activeColor: tone.accent,
+                interactionBehavior: animationsEnabled(context)
+                    ? GlassInteractionBehavior.full
+                    : GlassInteractionBehavior.none,
                 onChanged: (v) => onChanged(v.round()),
               ),
             ),
