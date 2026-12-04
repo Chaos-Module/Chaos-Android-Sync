@@ -83,7 +83,7 @@ class ChaosSession extends ChangeNotifier {
   bool get releasing => _disconnecting != null;
   FileEngine? get engine => _engine;
   CoreModuleDelivery? get coreModuleDelivery {
-    final engine = _engine;
+    final engine = this.engine;
     return isReady && !releasing && engine != null ? CoreModuleDelivery.forEngine(engine) : null;
   }
   DeliveryClient? get delivery => _delivery;

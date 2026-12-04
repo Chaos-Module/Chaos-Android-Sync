@@ -9,12 +9,15 @@
     "modules": [
       {
         "id": "file_management",
-        "artifact": "p2-file_management.ko",
-        "inbox": "/data/chaos/p2-file_management.ko.incoming",
-        "size_bytes": 12120,
+        "name": "File Management",
+        "version": "0.1.0",
         "sha256": "a42ea22d84af231cd3da43320e8b4d1f259f3a055251b8f040bb9bff55342644",
         "sdk_abi": 2,
-        "source_commit": "6e28a1412923ab0036e12788d02f262657dab800"
+        "source_commit": "6e28a1412923ab0036e12788d02f262657dab800",
+        "origin": "official",
+        "artifact": "p2-file_management.ko",
+        "inbox": "/data/chaos/p2-file_management.ko.incoming",
+        "size_bytes": 12120
       }
     ]
   }

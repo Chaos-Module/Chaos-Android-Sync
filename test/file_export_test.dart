@@ -13,7 +13,7 @@ import 'fake_device.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.chaos.chaos_bandpack/documents');
-  const plugins = '/data/chaos/plugins';
+  const plugins = '/data/chaos/录像';
   const destination = 'content://documents/导出数据';
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -77,21 +77,21 @@ void main() {
   });
 
   test('目录导出用文档 URI 保留嵌套目录、空目录和文件内容', () async {
-    device.dirs.addAll(['$plugins/01', '$plugins/01/empty']);
+    device.dirs.addAll(['$plugins/片段', '$plugins/片段/空目录']);
     final log = Uint8List.fromList(List.generate(5000, (i) => i & 0xff));
-    device.files['$plugins/01/insmod.log'] = log;
+    device.files['$plugins/片段/录像记录.log'] = log;
     device.files['$plugins/index.txt'] = Uint8List(0);
 
     final result = await exporter.saveDirectory(plugins);
 
     expect(result, (files: 2, bytes: 5000));
     expect(dirs, [
-      '$destination/plugins',
-      '$destination/plugins/01',
-      '$destination/plugins/01/empty',
+      '$destination/录像',
+      '$destination/录像/片段',
+      '$destination/录像/片段/空目录',
     ]);
-    expect(written['$destination/plugins/01/insmod.log'], log);
-    expect(written['$destination/plugins/index.txt'], isEmpty);
+    expect(written['$destination/录像/片段/录像记录.log'], log);
+    expect(written['$destination/录像/index.txt'], isEmpty);
     expect(device.ops.where((op) => op == CcOp.read), hasLength(3));
     expect(await cache.list().toList(), isEmpty);
   });
@@ -112,7 +112,7 @@ void main() {
     await expectLater(
         exporter.saveDirectory(plugins), throwsA(isA<PlatformException>()));
     expect(written, {
-      '$destination/plugins/index.txt': [1, 2, 3]
+      '$destination/录像/index.txt': [1, 2, 3]
     });
     expect(await cache.list().toList(), isEmpty);
   });

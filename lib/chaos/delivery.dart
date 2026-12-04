@@ -39,8 +39,6 @@ abstract final class DeliveryKind {
   static const int font = 1;
   static const int icon = 2;
 
-  /// 插件包。固件把它落到 /data/chaos/plugins/<id>/，与字体、图标分开存放。
-  static const int plugin = 3;
 }
 
 /// 设备对 BEGIN 的应答: token + 状态 + 已收字节 + 总字节。

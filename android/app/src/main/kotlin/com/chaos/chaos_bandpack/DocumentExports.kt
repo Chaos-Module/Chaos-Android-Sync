@@ -36,6 +36,7 @@ internal class DocumentExports(
                     pick(intent, PICK_FILE, result)
                 }
                 "cachePath" -> result.success(activity.cacheDir.absolutePath)
+                "moduleStorePath" -> result.success(File(activity.filesDir, "core-modules").absolutePath)
                 "createDirectory" -> perform(result) {
                     create(
                         Uri.parse(call.argument<String>("uri")!!),

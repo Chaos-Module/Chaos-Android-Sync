@@ -53,6 +53,39 @@ Future<void> open(WidgetTester tester, CoreModuleSheet sheet) async {
 }
 
 void main() {
+  testWidgets('导入后的模块与官方模块进入同一批量队列', (tester) async {
+    final checked = <String>[];
+    final sent = <String>[];
+    await open(
+        tester,
+        CoreModuleSheet(
+          modules: [modules.first],
+          compatibleIds: {'file_management'},
+          canContinue: () => true,
+          importModules: () async =>
+              (modules: [modules[1]], problems: ['一个包未获批准。']),
+          status: (module) async {
+            checked.add(module.id);
+            return const CoreModuleReply(CoreModuleState.disabled, '');
+          },
+          change: (module, enable, _) async {
+            expect(enable, isTrue);
+            sent.add(module.id);
+            return const CoreModuleReply(CoreModuleState.active, '');
+          },
+        ));
+    await tester.tap(find.byTooltip('导入模块包'));
+    await tester.pumpAndSettle();
+    expect(checked, ['file_management', 'another_module']);
+    expect(find.textContaining('一个包未获批准'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('file_management')));
+    await tester.tap(find.byKey(const ValueKey('another_module')));
+    await tester.pump();
+    await tester.tap(find.text('启用 2 项'));
+    await tester.pumpAndSettle();
+    expect(sent, ['file_management', 'another_module']);
+  });
+
   testWidgets('高度默认 60%，启用显示进度，停用重试后确认清理', (tester) async {
     final install = Completer<CoreModuleReply>();
     var attempts = 0;

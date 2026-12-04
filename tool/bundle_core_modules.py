@@ -30,7 +30,7 @@ def bundle(core: Path, destination: Path) -> None:
     modules = {}
     for entry in delivery["modules"]:
         module_id = entry["id"]
-        if module_id == "hello_world":
+        if entry.get("origin") != "official":
             continue
         name = f"p2-{module_id}.ko"
         if (not CORE_MODULE_ID.fullmatch(module_id) or module_id in modules

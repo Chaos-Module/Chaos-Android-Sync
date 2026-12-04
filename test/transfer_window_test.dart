@@ -4,7 +4,7 @@ import 'package:chaos_bandpack/chaos/transfer_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('协商窗口内先提交四块，并按文件顺序报告确认进度', () async {
+  test('窗口每确认一块就补发下一块，乱序回执仍按文件顺序交付', () async {
     final requests = <int, Completer<int>>{};
     final progress = <int>[];
     final transfer = transferInWindows<int>(
@@ -18,12 +18,16 @@ void main() {
       },
     );
     expect(requests.keys, [0, 1, 2, 3]);
-    for (final index in [3, 2, 1]) {
+    for (final index in [3, 2]) {
       requests[index]!.complete(index);
     }
     await Future<void>.delayed(Duration.zero);
     expect(progress, isEmpty);
     requests[0]!.complete(0);
+    await Future<void>.delayed(Duration.zero);
+    expect(progress, [1]);
+    expect(requests.keys, [0, 1, 2, 3, 4]);
+    requests[1]!.complete(1);
     await Future<void>.delayed(Duration.zero);
     expect(progress, [1, 2, 3, 4]);
     expect(requests.keys, [0, 1, 2, 3, 4, 5]);
@@ -51,7 +55,8 @@ void main() {
     expect(progress, [1]);
     expect(finished, isFalse);
     requests[2]!.complete(2);
+    requests[3]!.complete(3);
     await result;
-    expect(requests.keys, [0, 1, 2]);
+    expect(requests.keys, [0, 1, 2, 3]);
   });
 }

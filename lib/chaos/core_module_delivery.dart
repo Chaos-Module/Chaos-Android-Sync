@@ -12,7 +12,8 @@ import 'file_engine.dart';
 const _requestPath = '/data/chaos/p2.request';
 const _resultPath = '/data/chaos/p2.result';
 const _catalogPath = '/data/chaos/p2.catalog';
-const _target = 'p67-3.101.043';
+const coreModuleTarget = 'p67-3.101.043';
+const coreModuleImageLimit = 1024 * 1024;
 final _moduleId = RegExp(r'^[a-z][a-z0-9_]{0,30}$');
 final _sha256 = RegExp(r'^[0-9a-f]{64}$');
 
@@ -24,7 +25,7 @@ class CoreModuleCatalog {
     final report = jsonDecode(text);
     if (report
         case {
-          'target_id': _target,
+          'target_id': coreModuleTarget,
           'p2_probe': {
             'protocol': 1,
             'ap_sha256': final String ap,
@@ -49,9 +50,19 @@ class CoreModuleCatalog {
                 filename == 'p2-$id.ko' &&
                 inbox == '/data/chaos/$filename.incoming' &&
                 size > 0 &&
+                size <= coreModuleImageLimit &&
                 _sha256.hasMatch(digest) &&
                 !entries.containsKey(id)) {
-          entries[id] = CoreModuleArtifact._(id, filename, inbox, size, digest);
+          entries[id] = CoreModuleArtifact._(
+            id,
+            filename,
+            inbox,
+            size,
+            digest,
+            ap,
+            (entry['name'] as String?) ?? id,
+            (entry['version'] as String?) ?? '',
+          );
         } else {
           throw const FormatException('Core 模块清单无效。');
         }
@@ -66,14 +77,58 @@ class CoreModuleCatalog {
 }
 
 class CoreModuleArtifact {
-  const CoreModuleArtifact._(
-      this.id, this.filename, this.inbox, this.size, this.digest);
+  const CoreModuleArtifact._(this.id, this.filename, this.inbox, this.size,
+      this.digest, this.apSha256, this.name, this.version);
+
+  factory CoreModuleArtifact.fromPackageManifest(Object? manifest) {
+    if (manifest
+        case {
+          'target_id': coreModuleTarget,
+          'ap_sha256': final String ap,
+          'sdk_abi': 2,
+          'id': final String id,
+          'name': final String name,
+          'version': final String version,
+          'size_bytes': final int size,
+          'sha256': final String digest,
+        }
+        when _moduleId.hasMatch(id) &&
+            _sha256.hasMatch(ap) &&
+            _sha256.hasMatch(digest) &&
+            name.trim().isNotEmpty &&
+            utf8.encode(name).length <= 96 &&
+            !name.codeUnits.any((unit) => unit < 32 || unit == 127) &&
+            _version.hasMatch(version) &&
+            size > 0 &&
+            size <= coreModuleImageLimit) {
+      final filename = 'p2-$id.ko';
+      return CoreModuleArtifact._(id, filename,
+          '/data/chaos/$filename.incoming', size, digest, ap, name, version);
+    }
+    throw const FormatException('模块包的机型、ABI 或清单不受支持。');
+  }
+
+  static final _version =
+      RegExp(r'^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(?:-[a-zA-Z0-9.-]{1,32})?$');
 
   final String id;
   final String filename;
   final String inbox;
   final int size;
   final String digest;
+  final String apSha256;
+  final String name;
+  final String version;
+}
+
+class WatchModuleCatalog {
+  const WatchModuleCatalog._(this.apSha256, this._digests);
+
+  final String apSha256;
+  final Map<String, String> _digests;
+
+  bool approves(CoreModuleArtifact module) =>
+      apSha256 == module.apSha256 && _digests[module.id] == module.digest;
 }
 
 enum CoreModuleState {
@@ -119,33 +174,55 @@ class CoreModuleDelivery {
   final FileEngine _engine;
   bool _busy = false;
 
-  Future<Set<String>> matchingModules(CoreModuleCatalog catalog) =>
-      _exclusive(() async {
+  static String readableError(Object error) => switch (error) {
+        CcException(status: CcStatus.access) => '手环尚未授权文件操作。',
+        CcException(status: CcStatus.noSpace) => '手环存储空间不足。',
+        CcException(status: CcStatus.busy) => '手环正忙，请稍后刷新。',
+        CcException(status: CcStatus.io) => '手环读写模块文件失败。',
+        CcException(status: CcStatus.crc) => '传输文件校验失败。',
+        CcException(:final statusName) => '手环返回 $statusName。',
+        FormatException(:final message) => message,
+        _ => error.toString().replaceFirst('Bad state: ', ''),
+      };
+
+  Future<WatchModuleCatalog?> watchCatalog() => _exclusive(() async {
         final Uint8List bytes;
         try {
           bytes = await _engine.readFile(_catalogPath, limit: 4096);
         } on CcException catch (e) {
-          if (e.status == CcStatus.notFound) return <String>{};
+          if (e.status == CcStatus.notFound) return null;
           rethrow;
         }
         final lines = ascii.decode(bytes, allowInvalid: true).split('\n');
-        if (lines.first != 'chaos-core 1 $_target ${catalog.apSha256}' ||
-            lines.last.isNotEmpty) {
-          return <String>{};
+        const prefix = 'chaos-core 1 $coreModuleTarget ';
+        if (!lines.first.startsWith(prefix) ||
+            lines.last.isNotEmpty ||
+            lines.length < 3) {
+          return null;
         }
-        final matched = <String>{};
-        final seen = <String>{};
+        final ap = lines.first.substring(prefix.length);
+        if (!_sha256.hasMatch(ap)) return null;
+        final digests = <String, String>{};
         for (final line in lines.skip(1).take(lines.length - 2)) {
           final fields = line.split(' ');
           if (fields.length != 2 ||
               !_moduleId.hasMatch(fields[0]) ||
               !_sha256.hasMatch(fields[1]) ||
-              !seen.add(fields[0])) return <String>{};
-          if (catalog.modules[fields[0]]?.digest == fields[1])
-            matched.add(fields[0]);
+              digests.containsKey(fields[0])) {
+            return null;
+          }
+          digests[fields[0]] = fields[1];
         }
-        return matched;
+        return WatchModuleCatalog._(ap, digests);
       });
+
+  Future<Set<String>> matchingModules(CoreModuleCatalog catalog) async {
+    final watch = await watchCatalog();
+    return {
+      for (final module in catalog.modules.values)
+        if (watch?.approves(module) == true) module.id,
+    };
+  }
 
   Future<CoreModuleReply> status(
     CoreModuleArtifact module, {

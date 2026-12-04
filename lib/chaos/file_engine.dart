@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../protocol/cc_client.dart';
@@ -10,7 +11,7 @@ import 'transfer_window.dart';
 /// 设备侧 `ccf_parse_path` 要的是 **u16 长度 + 原始字节**, 不是 C 字符串。
 /// 路径最长 254(再长设备直接判 BAD), 且不能含 NUL。
 Uint8List encodePath(String path) {
-  final bytes = Uint8List.fromList(path.codeUnits.map((c) => c & 0xFF).toList());
+  final bytes = utf8.encode(path);
   if (bytes.isEmpty || bytes.length >= 255) {
     throw ArgumentError('路径长度必须在 1..254 之间: $path');
   }
@@ -58,7 +59,6 @@ class CcHello {
     required this.devMode,
     required this.maxPath,
     required this.window,
-    this.officialPluginCatalogLevel = 0,
   });
 
   final int version;
@@ -67,12 +67,9 @@ class CcHello {
   final bool devMode;
   final int maxPath;
   final int window;
-  final int officialPluginCatalogLevel;
 
   /// 能力位 0x20: 能收资源投递包(0x60..0x66)
   bool get hasDelivery => (caps & CcCap.delivery) != 0;
-  bool get hasNativePluginManagement => (caps & CcCap.nativePluginManagement) != 0;
-  bool get hasNativePluginLiveLoad => (caps & CcCap.nativePluginLiveLoad) != 0;
 
   /// 能力位 0x10 在 HELLO 里是"这一端是 Android 载波"(设备按物理载波置位)
   bool get androidCarrier => (caps & 0x10) != 0;
@@ -171,7 +168,6 @@ class FileEngine {
       devMode: p[4] != 0,
       maxPath: bd.getUint16(5, Endian.little),
       window: bd.getUint32(7, Endian.little),
-      officialPluginCatalogLevel: p.length > 11 ? p[11] : 0,
     );
     hello = h;
     if (h.chunk > 0 && h.chunk <= Ccn1.chunk) chunk = h.chunk;
@@ -236,13 +232,25 @@ class FileEngine {
     final total = b.getUint16(0, Endian.little);
     final off = b.getUint16(2, Endian.little);
     final count = b.getUint16(4, Endian.little);
+    if (off != offset || count > req.last || count > total - off && count != 0) {
+      throw CcException(CcOp.list, CcStatus.bad, '目录分页信息无效，请刷新。');
+    }
     final entries = <CcEntry>[];
     var i = 6;
     for (var k = 0; k < count; k++) {
-      if (i >= p.length) break;
+      if (i >= p.length) {
+        throw CcException(CcOp.list, CcStatus.bad, '目录应答不完整，请刷新。');
+      }
       final nl = p[i++];
-      if (i + nl + 9 > p.length) break;
-      final name = String.fromCharCodes(p, i, i + nl);
+      if (nl == 0 || i + nl + 9 > p.length) {
+        throw CcException(CcOp.list, CcStatus.bad, '目录应答不完整，请刷新。');
+      }
+      final String name;
+      try {
+        name = utf8.decode(Uint8List.sublistView(p, i, i + nl));
+      } on FormatException {
+        throw CcException(CcOp.list, CcStatus.bad, '目录含有无法读取的文件名。');
+      }
       i += nl;
       final isDir = p[i] != 0;
       i += 1;
@@ -263,7 +271,10 @@ class FileEngine {
       final page = await list(path, offset: offset, limit: limit);
       out.addAll(page.entries);
       offset += page.entries.length;
-      if (page.entries.isEmpty || offset >= page.total) break;
+      if (offset >= page.total) break;
+      if (page.entries.isEmpty) {
+        throw CcException(CcOp.list, CcStatus.bad, '目录列表发生变化，请刷新。');
+      }
     }
     return out;
   }
@@ -317,7 +328,7 @@ class FileEngine {
     return bytes.takeBytes();
   }
 
-  /// 按顺序把每一块交给接收端，等待写完后再向手环请求下一块。
+  /// 在协商窗口内预取，按文件顺序把每一块交给接收端。
   /// [limit] 只读取指定长度的文件开头，供诊断日志预览使用。
   Future<int> readFileTo(
     String path,
