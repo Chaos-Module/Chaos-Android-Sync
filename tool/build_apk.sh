@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MODE="${1:-debug}"   # debug | release
+MODE="${1:-release}"   # release | debug
 
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$SDK_ROOT" ]]; then
@@ -43,5 +43,4 @@ cd android
   -Pflutter.installedNdkVersions="$NDK_VER"
 
 cd ..
-echo
-ls -la build/app/outputs/flutter-apk/*.apk 2>/dev/null || echo "没有产出 APK"
+ls -la "build/app/outputs/flutter-apk/app-$MODE.apk"

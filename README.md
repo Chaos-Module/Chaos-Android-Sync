@@ -91,10 +91,12 @@ lib/
 ```sh
 flutter pub get
 flutter test
-flutter build apk --debug --target-platform android-arm64
+flutter build apk --release --target-platform android-arm64
 ```
 
-依赖已缓存时，可设置 `ANDROID_HOME` 并运行 `bash tool/build_apk.sh debug` 离线构建。可用 `CHAOS_FLUTTER_MAVEN` 指定本地 Flutter 引擎镜像。普通构建使用仓库内资产。更新打包素材时使用 `dart run tool/sync_assets.dart ../Chaos-Module`。
+测试交付默认使用 ARM64 Release APK，产物位于 `build/app/outputs/flutter-apk/app-release.apk`。当前测试版使用 Android 调试签名密钥，便于覆盖安装同一密钥签发的旧测试版。
+
+依赖已缓存时，可设置 `ANDROID_HOME` 并运行 `bash tool/build_apk.sh` 离线构建 Release 版。需要调试时可显式传入 `debug`。可用 `CHAOS_FLUTTER_MAVEN` 指定本地 Flutter 引擎镜像。普通构建使用仓库内资产。更新打包素材时使用 `dart run tool/sync_assets.dart ../Chaos-Module`。
 
 界面按手机的 468x880 设计, 平板/桌面窗口拉到 760 逻辑像素以上时首页自动排两列,
 单页内容限宽 720、底栏胶囊限宽 460 并居中。
