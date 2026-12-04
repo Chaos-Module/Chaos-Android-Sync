@@ -694,13 +694,16 @@ class _DeviceScreenState extends State<DeviceScreen> {
       showDragHandle: false,
       builder: (_) => CoreModuleSheet(
         modules: modules,
+        watchIds: watch?.moduleIds.toSet() ?? const {},
         compatibleIds: {for (final module in modules) if (watch?.approves(module) == true) module.id},
         batchStatus: watch?.supportsBatchStatus == true ? delivery.statuses : null,
         importedIds: imports.keys.toSet(),
         removeImport: (module) async {
-          final reply = await delivery.disable(module);
-          if (reply.state != CoreModuleState.disabled) {
-            throw StateError('手环尚未确认清理，手机已保留模块包。');
+          if (watch?.approves(module) == true) {
+            final reply = await delivery.disable(module.id);
+            if (reply.state != CoreModuleState.disabled) {
+              throw StateError('手环尚未确认清理，手机已保留模块包。');
+            }
           }
           await store.remove(module);
           imports.remove(module.id);
@@ -733,8 +736,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
         },
         canContinue: connected,
         status: delivery.status,
-        change: (module, enable, progress) async {
-          if (!enable) return delivery.disable(module);
+        disable: delivery.disable,
+        enable: (module, progress) async {
           final bytes = imports[module.id]?.image() ?? await OfficialCoreModules.readImage(module);
           if (!connected()) throw StateError('连接已断开。');
           return delivery.enable(module, bytes, onProgress: (done, total) {

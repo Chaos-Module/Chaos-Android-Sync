@@ -74,6 +74,7 @@ void main() {
     final watch = await delivery.watchCatalog();
     expect(watch?.supportsBatchStatus, isTrue);
     expect(watch?.approves(module), isTrue);
+    expect(watch?.moduleIds, ['file_management']);
     var commands = 0;
     device.onFileRenamed = (path) {
       final parts = ascii.decode(device.files.remove(path)!).trim().split(' ');
@@ -145,7 +146,7 @@ void main() {
     expect(first.state, CoreModuleState.active);
     expect(first.preview, '/data\nnotes.txt');
     expect(sizes, [(4, 4)]);
-    expect((await delivery.disable(module)).state, CoreModuleState.disabled);
+    expect((await delivery.disable(module.id)).state, CoreModuleState.disabled);
     expect(device.files[deployed], isNull);
     expect(device.files['/data/notes.txt'], [7]);
     expect(
@@ -163,19 +164,27 @@ void main() {
     expect(device.ops, isEmpty);
   });
 
+  test('rejects instruction delimiters in an ID before transport', () async {
+    final (device: device, delivery: delivery) = await connect();
+    device.ops.clear();
+    await expectLater(delivery.status('*'), throwsFormatException);
+    await expectLater(delivery.disable('cube_sample\n'), throwsFormatException);
+    expect(device.ops, isEmpty);
+  });
+
   test('ignores a stale response and serializes access to the mailbox',
       () async {
     final (device: device, delivery: delivery) = await connect();
     device.files[result] = Uint8List.fromList(
         ascii.encode('0000000000000000 file_management active\n'));
     final waiting =
-        delivery.status(module, timeout: const Duration(milliseconds: 80));
+        delivery.status(module.id, timeout: const Duration(milliseconds: 80));
     final timeout = expectLater(waiting, throwsA(isA<TimeoutException>()));
-    await expectLater(delivery.disable(module), throwsStateError);
+    await expectLater(delivery.disable(module.id), throwsStateError);
     await timeout;
     expect(device.files.containsKey(request), isTrue);
     final original = device.files[request]!;
-    await expectLater(delivery.disable(module), throwsStateError);
+    await expectLater(delivery.disable(module.id), throwsStateError);
     expect(device.files[request], original);
   });
 }

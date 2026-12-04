@@ -60,6 +60,7 @@ void main() {
         tester,
         CoreModuleSheet(
           modules: modules,
+          watchIds: modules.map((module) => module.id).toSet(),
           compatibleIds: modules.map((module) => module.id).toSet(),
           importedIds: {'another_module'},
           canContinue: () => true,
@@ -71,7 +72,8 @@ void main() {
               for (final module in modules) module.id: CoreModuleState.disabled
             };
           },
-          change: (_, __, ___) async =>
+          enable: (_, __) async => throw StateError('unexpected enable'),
+          disable: (_) async =>
               const CoreModuleReply(CoreModuleState.disabled, ''),
           removeImport: (module) async {
             expect(module.id, 'another_module');
@@ -95,23 +97,24 @@ void main() {
         tester,
         CoreModuleSheet(
           modules: [modules.first],
+          watchIds: {'file_management', 'another_module'},
           compatibleIds: {'file_management'},
           canContinue: () => true,
           importModules: () async =>
               (modules: [modules[1]], problems: ['一个包未获批准。']),
-          status: (module) async {
-            checked.add(module.id);
+          status: (id) async {
+            checked.add(id);
             return const CoreModuleReply(CoreModuleState.disabled, '');
           },
-          change: (module, enable, _) async {
-            expect(enable, isTrue);
+          disable: (_) async => throw StateError('unexpected disable'),
+          enable: (module, _) async {
             sent.add(module.id);
             return const CoreModuleReply(CoreModuleState.active, '');
           },
         ));
     await tester.tap(find.byTooltip('导入模块包'));
     await tester.pumpAndSettle();
-    expect(checked, ['file_management', 'another_module']);
+    expect(checked, ['file_management', 'another_module', 'another_module']);
     expect(find.textContaining('一个包未获批准'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('file_management')));
     await tester.tap(find.byKey(const ValueKey('another_module')));
@@ -128,15 +131,16 @@ void main() {
         tester,
         CoreModuleSheet(
           modules: modules,
+          watchIds: {'file_management'},
           compatibleIds: {'file_management'},
           canContinue: () => true,
           status: (_) async =>
               const CoreModuleReply(CoreModuleState.disabled, ''),
-          change: (_, enable, progress) async {
-            if (enable) {
-              progress((label: '正在传输', fraction: 0.5));
-              return install.future;
-            }
+          enable: (_, progress) async {
+            progress((label: '正在传输', fraction: 0.5));
+            return install.future;
+          },
+          disable: (_) async {
             final state = attempts++ == 0
                 ? CoreModuleState.cleanupPending
                 : CoreModuleState.disabled;
@@ -189,11 +193,13 @@ void main() {
         tester,
         CoreModuleSheet(
           modules: modules,
+          watchIds: modules.map((module) => module.id).toSet(),
           compatibleIds: modules.map((module) => module.id).toSet(),
           canContinue: () => connected,
           status: (_) async =>
               const CoreModuleReply(CoreModuleState.disabled, ''),
-          change: (module, _, progress) {
+          disable: (_) async => throw StateError('unexpected disable'),
+          enable: (module, progress) {
             attempts.add(module.id);
             progress((label: '正在传输', fraction: 0.5));
             return first.future;
@@ -210,5 +216,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(attempts, ['file_management']);
     expect(find.textContaining('连接已断开'), findsOneWidget);
+  });
+
+  testWidgets('手机没有匹配的包时仍能诊断和停用手环模块', (tester) async {
+    final stopped = <String>[];
+    await open(
+      tester,
+      CoreModuleSheet(
+        modules: [modules.first],
+        watchIds: {'file_management', 'cube_sample', 'hello_world'},
+        compatibleIds: const {},
+        canContinue: () => true,
+        batchStatus: () async => {
+          'file_management': CoreModuleState.inactiveWithFiles,
+          'cube_sample': CoreModuleState.active,
+          'hello_world': CoreModuleState.disabled,
+        },
+        status: (id) async {
+          expect(id, 'cube_sample');
+          return const CoreModuleReply(CoreModuleState.active, 'cube ready');
+        },
+        enable: (_, __) async => throw StateError('unexpected upload'),
+        disable: (id) async {
+          stopped.add(id);
+          return const CoreModuleReply(CoreModuleState.disabled, '');
+        },
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('hello_world')), findsNothing);
+    expect(find.textContaining('手机没有匹配的模块包'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('读取模块诊断'));
+    await tester.pumpAndSettle();
+    expect(find.text('模块诊断'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('file_management')));
+    await tester.tap(find.byKey(const ValueKey('cube_sample')));
+    await tester.pump();
+    final enable = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '启用所选'),
+    );
+    expect(enable.onPressed, isNull);
+    await tester.tap(find.text('停用 2 项'));
+    await tester.pumpAndSettle();
+    expect(stopped, ['file_management', 'cube_sample']);
+    expect(find.byKey(const ValueKey('cube_sample')), findsNothing);
+    expect(find.text('已停用 2 项。'), findsOneWidget);
   });
 }

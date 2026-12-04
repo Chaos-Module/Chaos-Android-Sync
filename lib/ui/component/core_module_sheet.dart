@@ -17,10 +17,12 @@ class CoreModuleSheet extends StatefulWidget {
   const CoreModuleSheet({
     super.key,
     required this.modules,
+    required this.watchIds,
     required this.compatibleIds,
     required this.canContinue,
     required this.status,
-    required this.change,
+    required this.enable,
+    required this.disable,
     this.importModules,
     this.batchStatus,
     this.importedIds = const {},
@@ -28,14 +30,15 @@ class CoreModuleSheet extends StatefulWidget {
   });
 
   final List<CoreModuleArtifact> modules;
+  final Set<String> watchIds;
   final Set<String> compatibleIds;
   final bool Function() canContinue;
-  final Future<CoreModuleReply> Function(CoreModuleArtifact module) status;
+  final Future<CoreModuleReply> Function(String id) status;
   final Future<CoreModuleReply> Function(
     CoreModuleArtifact module,
-    bool enable,
     ValueChanged<ModuleProgress> progress,
-  ) change;
+  ) enable;
+  final Future<CoreModuleReply> Function(String id) disable;
   final Future<ModuleImport?> Function()? importModules;
   final Future<Map<String, CoreModuleState>> Function()? batchStatus;
   final Set<String> importedIds;
@@ -49,9 +52,9 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   late final _modules = {
     for (final module in widget.modules) module.id: module
   };
-  late final _allowedIds = {...widget.compatibleIds};
+  late final _compatibleIds = {...widget.compatibleIds};
   late final _importedIds = {...widget.importedIds};
-  final _selected = <CoreModuleArtifact>{};
+  final _selected = <String>{};
   final _results = <String, ActionFeedback>{};
   final _states = <String, CoreModuleState>{};
   final _diagnostics = <String, String>{};
@@ -62,26 +65,34 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   ModuleProgress? _progress;
   ActionFeedback? _summary;
 
-  List<CoreModuleArtifact> get _compatible => [
-        for (final module in _modules.values)
-          if (_allowedIds.contains(module.id)) module,
+  List<String> get _visibleIds => [
+        ..._modules.keys,
+        for (final id in widget.watchIds)
+          if (!_modules.containsKey(id) &&
+              (_canDisable(id) ||
+                  _states[id] == CoreModuleState.restartRequired ||
+                  _results.containsKey(id)))
+            id,
       ];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_refresh(_compatible));
+      if (mounted) unawaited(_refresh(widget.watchIds.toList()));
     });
   }
 
-  static String _name(CoreModuleArtifact module) =>
-      module.id == 'file_management' ? '文件管理' : module.name;
+  String _name(String id) {
+    if (id == 'file_management') return '文件管理';
+    if (widget.watchIds.contains(id) && !_compatibleIds.contains(id)) return id;
+    return _modules[id]?.name ?? id;
+  }
 
-  Future<void> _refresh(List<CoreModuleArtifact> modules) async {
+  Future<void> _refresh(List<String> ids) async {
     final batch = widget.batchStatus;
-    if (batch == null) return _run(modules);
-    if (_running || modules.isEmpty || !widget.canContinue()) return;
+    if (batch == null) return _run(ids);
+    if (_running || ids.isEmpty || !widget.canContinue()) return;
     setState(() {
       _running = true;
       _currentModule = null;
@@ -92,23 +103,22 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       final states = await batch();
       if (!mounted || !widget.canContinue()) return;
       setState(() {
-        for (final module in modules) {
-          final state = states[module.id] ?? CoreModuleState.statusUnavailable;
-          _states[module.id] = state;
-          _results.remove(module.id);
-          if (state != CoreModuleState.active) _diagnostics.remove(module.id);
-          if (!_canEnable(module) && !_canDisable(module))
-            _selected.remove(module);
+        for (final id in ids) {
+          final state = states[id] ?? CoreModuleState.statusUnavailable;
+          _states[id] = state;
+          _results.remove(id);
+          if (state != CoreModuleState.active) _diagnostics.remove(id);
+          if (!_canEnable(id) && !_canDisable(id)) _selected.remove(id);
         }
       });
     } catch (error) {
       if (mounted) {
         setState(() {
-          for (final module in modules) {
-            _states[module.id] = CoreModuleState.statusUnavailable;
-            _diagnostics.remove(module.id);
-            _results.remove(module.id);
-            _selected.remove(module);
+          for (final id in ids) {
+            _states[id] = CoreModuleState.statusUnavailable;
+            _diagnostics.remove(id);
+            _results.remove(id);
+            _selected.remove(id);
           }
           _summary =
               ActionFeedback.warning(CoreModuleDelivery.readableError(error));
@@ -124,11 +134,14 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   }
 
   Future<void> _forget(CoreModuleArtifact module) async {
+    final id = module.id;
+    final matchesWatch = _compatibleIds.contains(id);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text('移除「${_name(module)}」'),
-        content: const Text('清理手环部署文件并移除手机保存的模块包。以后可重新导入。'),
+        title: Text('移除「${module.name}」'),
+        content: Text(
+            matchesWatch ? '确认手环部署文件已清理，再移除手机保存的模块包。' : '移除手机保存的模块包。以后可重新导入。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(dialog).pop(),
@@ -145,14 +158,12 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       await widget.removeImport!(module);
       if (!mounted) return;
       setState(() {
-        _modules.remove(module.id);
-        _importedIds.remove(module.id);
-        _allowedIds.remove(module.id);
-        _selected.remove(module);
-        _states.remove(module.id);
-        _diagnostics.remove(module.id);
-        _results.remove(module.id);
-        _summary = ActionFeedback.success('已移除「${_name(module)}」。');
+        _modules.remove(id);
+        _importedIds.remove(id);
+        _compatibleIds.remove(id);
+        _selected.remove(id);
+        _results.remove(id);
+        _summary = ActionFeedback.success('已移除「${module.name}」。');
       });
     } catch (error) {
       if (mounted)
@@ -186,14 +197,14 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                 ...imported.problems,
               ].join('\n'));
         for (final module in imported.modules) {
-          _selected.remove(_modules[module.id]);
+          _selected.remove(module.id);
           _states.remove(module.id);
           _modules[module.id] = module;
-          _allowedIds.add(module.id);
+          _compatibleIds.add(module.id);
           _importedIds.add(module.id);
         }
       });
-      await _refresh(imported.modules);
+      await _refresh(imported.modules.map((module) => module.id).toList());
     } catch (error) {
       if (mounted)
         setState(() => _summary =
@@ -203,15 +214,12 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     }
   }
 
-  bool _canEnable(CoreModuleArtifact module) => switch (_states[module.id]) {
-        CoreModuleState.disabled ||
-        CoreModuleState.inactiveWithFiles ||
-        CoreModuleState.cleanupPending =>
-          true,
-        _ => false,
-      };
+  bool _canEnable(String id) =>
+      _compatibleIds.contains(id) &&
+      (_states[id] == CoreModuleState.disabled ||
+          _states[id] == CoreModuleState.inactiveWithFiles);
 
-  bool _canDisable(CoreModuleArtifact module) => switch (_states[module.id]) {
+  bool _canDisable(String id) => switch (_states[id]) {
         CoreModuleState.active ||
         CoreModuleState.alreadyActive ||
         CoreModuleState.activeCleanupPending ||
@@ -222,8 +230,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         _ => false,
       };
 
-  Future<void> _run(List<CoreModuleArtifact> modules, {bool? enable}) async {
-    if (_running || modules.isEmpty || !widget.canContinue()) return;
+  Future<void> _run(List<String> ids, {bool? enable}) async {
+    if (_running || ids.isEmpty || !widget.canContinue()) return;
     setState(() {
       _running = true;
       _stop = false;
@@ -231,50 +239,53 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     });
     var processed = 0;
     var succeeded = 0;
-    for (final module in modules) {
+    for (final id in ids) {
       if (!mounted || _stop || !widget.canContinue()) break;
       setState(() {
-        _currentModule =
-            '${processed + 1}/${modules.length} · ${_name(module)}';
+        _currentModule = '${processed + 1}/${ids.length} · ${_name(id)}';
         _progress =
             (label: enable == false ? '正在停用并清理' : '正在读取手环状态', fraction: null);
-        _results.remove(module.id);
+        _results.remove(id);
       });
       try {
-        final reply = enable == null
-            ? await widget.status(module)
-            : await widget.change(module, enable, (progress) {
-                if (mounted && widget.canContinue()) {
-                  setState(() => _progress = progress);
-                }
-              });
+        final reply = await switch (enable) {
+          null => widget.status(id),
+          false => widget.disable(id),
+          true => widget.enable(_modules[id]!, (progress) {
+              if (mounted && widget.canContinue()) {
+                setState(() => _progress = progress);
+              }
+            }),
+        };
         if (!mounted || !widget.canContinue()) break;
         final feedback = _feedback(reply.state);
         if (feedback.kind == FeedbackKind.success) succeeded++;
         setState(() {
-          _states[module.id] = reply.state;
+          _states[id] = reply.state;
           if (reply.preview.isNotEmpty) {
-            _diagnostics[module.id] = reply.preview;
+            _diagnostics[id] = reply.preview;
           } else if (reply.state != CoreModuleState.active &&
               reply.state != CoreModuleState.alreadyActive) {
-            _diagnostics.remove(module.id);
+            _diagnostics.remove(id);
           }
-          if (enable != null ||
+          if ((enable != null &&
+                  (_modules.containsKey(id) ||
+                      reply.state != CoreModuleState.disabled)) ||
               feedback.kind == FeedbackKind.error ||
               feedback.kind == FeedbackKind.warning) {
-            _results[module.id] = feedback;
+            _results[id] = feedback;
           }
-          if ((!_canEnable(module) && !_canDisable(module)) ||
+          if ((!_canEnable(id) && !_canDisable(id)) ||
               (enable != null && feedback.kind == FeedbackKind.success)) {
-            _selected.remove(module);
+            _selected.remove(id);
           }
         });
       } catch (error) {
         if (!mounted || !widget.canContinue()) break;
         setState(() {
-          _states.remove(module.id);
-          _selected.remove(module);
-          _results[module.id] = switch (error) {
+          _states.remove(id);
+          _selected.remove(id);
+          _results[id] = switch (error) {
             TimeoutException() ||
             CcRequestTimeout() =>
               const ActionFeedback.warning('手环尚未确认结果，请刷新状态。'),
@@ -293,7 +304,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         _summary = const ActionFeedback.warning('连接已断开，重新连接后可查询模块状态。');
       } else if (enable != null) {
         final action = enable ? '启用' : '停用';
-        final remaining = modules.length - processed;
+        final remaining = ids.length - processed;
         final parts = [
           if (succeeded > 0) '已$action $succeeded 项',
           if (processed > succeeded) '${processed - succeeded} 项待处理',
@@ -301,9 +312,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         ];
         _summary = ActionFeedback(
           '${parts.join('，')}。',
-          succeeded == modules.length
-              ? FeedbackKind.success
-              : FeedbackKind.warning,
+          succeeded == ids.length ? FeedbackKind.success : FeedbackKind.warning,
         );
       }
     });
@@ -348,9 +357,9 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                         onPressed: _running ||
                                 _importing ||
                                 !available ||
-                                _compatible.isEmpty
+                                widget.watchIds.isEmpty
                             ? null
-                            : () => _refresh(_compatible),
+                            : () => _refresh(widget.watchIds.toList()),
                         icon: const Icon(Icons.refresh),
                       ),
                       IconButton(
@@ -379,11 +388,11 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                       children: [
                         if (_summary case final summary?)
                           FeedbackBanner(summary),
-                        for (final module in _modules.values) ...[
-                          _tile(module, available),
-                          if (_results[module.id] case final result?)
+                        for (final id in _visibleIds) ...[
+                          _tile(id, available),
+                          if (_results[id] case final result?)
                             FeedbackBanner(result),
-                          if (_diagnostics[module.id] case final preview?)
+                          if (_diagnostics[id] case final preview?)
                             ExpansionTile(
                               title: const Text('模块诊断'),
                               children: [SelectableText(preview)],
@@ -435,53 +444,64 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     );
   }
 
-  Widget _tile(CoreModuleArtifact module, bool available) {
-    final compatible = _allowedIds.contains(module.id);
-    final status =
-        compatible ? _statusLabel(_states[module.id]) : '更新手环或同步器后可用';
-    final description =
-        module.id == 'file_management' ? '目录预览 · $status' : status;
+  Widget _tile(String id, bool available) {
+    final module = _modules[id];
+    final approved = widget.watchIds.contains(id);
+    final compatible = _compatibleIds.contains(id);
+    final state = _states[id];
+    final version = approved && !compatible ? null : module?.version;
+    final description = [
+      if (id == 'file_management') '目录预览',
+      approved ? _statusLabel(state) : '更新手环或同步器后可用',
+      if (approved && !compatible) '手机没有匹配的模块包',
+    ].join(' · ');
     return CheckboxListTile(
-      key: ValueKey(module.id),
+      key: ValueKey(id),
       controlAffinity: ListTileControlAffinity.leading,
       contentPadding: EdgeInsets.zero,
-      title: Text(module.version.isEmpty
-          ? _name(module)
-          : '${_name(module)} ${module.version}'),
+      title: Text(version == null || version.isEmpty
+          ? _name(id)
+          : '${_name(id)} $version'),
       subtitle: Text(description),
-      secondary: !_running && !_importing && available && compatible
-          ? switch (_states[module.id]) {
-              CoreModuleState.disabled
-                  when _importedIds.contains(module.id) &&
-                      widget.removeImport != null =>
-                IconButton(
-                    tooltip: '移除导入包',
-                    onPressed: () => _forget(module),
-                    icon: const Icon(Icons.delete_outline)),
-              CoreModuleState.active
-                  when !_diagnostics.containsKey(module.id) =>
-                IconButton(
-                    tooltip: '读取模块诊断',
-                    onPressed: () => _run([module]),
-                    icon: const Icon(Icons.description_outlined)),
-              _ => null,
-            }
+      secondary: !_running && !_importing && available
+          ? _rowAction(id, module, state, compatible)
           : null,
-      value: _selected.contains(module),
+      value: _selected.contains(id),
       onChanged: _running ||
               _importing ||
               !available ||
-              !compatible ||
-              !(_canEnable(module) || _canDisable(module))
+              !(_canEnable(id) || _canDisable(id))
           ? null
           : (checked) => setState(() {
                 if (checked == true) {
-                  _selected.add(module);
+                  _selected.add(id);
                 } else {
-                  _selected.remove(module);
+                  _selected.remove(id);
                 }
               }),
     );
+  }
+
+  Widget? _rowAction(String id, CoreModuleArtifact? module,
+      CoreModuleState? state, bool compatible) {
+    if (state == CoreModuleState.active && !_diagnostics.containsKey(id)) {
+      return IconButton(
+        tooltip: '读取模块诊断',
+        onPressed: () => _run([id]),
+        icon: const Icon(Icons.description_outlined),
+      );
+    }
+    if (module != null &&
+        _importedIds.contains(id) &&
+        widget.removeImport != null &&
+        (!compatible || state == CoreModuleState.disabled)) {
+      return IconButton(
+        tooltip: '移除导入包',
+        onPressed: () => _forget(module),
+        icon: const Icon(Icons.delete_outline),
+      );
+    }
+    return null;
   }
 
   static String _statusLabel(CoreModuleState? state) => switch (state) {

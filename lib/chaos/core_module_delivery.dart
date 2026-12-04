@@ -128,6 +128,8 @@ class WatchModuleCatalog {
   final String apSha256;
   final Map<String, String> _digests;
 
+  Iterable<String> get moduleIds => _digests.keys;
+
   bool approves(CoreModuleArtifact module) =>
       apSha256 == module.apSha256 && _digests[module.id] == module.digest;
 
@@ -230,10 +232,10 @@ class CoreModuleDelivery {
   }
 
   Future<CoreModuleReply> status(
-    CoreModuleArtifact module, {
+    String id, {
     Duration timeout = const Duration(seconds: 8),
   }) =>
-      _exclusive(() => _request('status', module.id, timeout));
+      _exclusive(() => _request('status', id, timeout));
 
   Future<Map<String, CoreModuleState>> statuses({
     Duration timeout = const Duration(seconds: 8),
@@ -259,10 +261,10 @@ class CoreModuleDelivery {
       });
 
   Future<CoreModuleReply> disable(
-    CoreModuleArtifact module, {
+    String id, {
     Duration timeout = const Duration(seconds: 8),
   }) =>
-      _exclusive(() => _request('disable', module.id, timeout));
+      _exclusive(() => _request('disable', id, timeout));
 
   Future<CoreModuleReply> enable(
     CoreModuleArtifact module,
@@ -297,6 +299,9 @@ class CoreModuleDelivery {
 
   Future<CoreModuleReply> _request(
       String action, String id, Duration timeout) async {
+    if (!_moduleId.hasMatch(id)) {
+      throw const FormatException('模块标识无效。');
+    }
     final (status, preview) = await _requestText(action, id, timeout);
     return CoreModuleReply(_decodeState(status), preview);
   }
