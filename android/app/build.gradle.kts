@@ -1,11 +1,34 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val signingPropertiesFile = providers.environmentVariable("CHAOS_ANDROID_SIGNING_PROPERTIES")
+    .orNull
+    ?.let(rootProject::file)
+    ?: File(System.getProperty("user.home"), ".chaosstudio/android-sync/key.properties")
+val signingProperties = Properties().apply {
+    if (signingPropertiesFile.isFile) {
+        signingPropertiesFile.inputStream().use(::load)
+    }
+}
+val missingSigningProperties = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .filter { signingProperties.getProperty(it).isNullOrBlank() }
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        require(missingSigningProperties.isEmpty()) {
+            "Configure the ChaosStudio release signing properties in ${signingPropertiesFile.absolutePath}. " +
+                "Missing fields: ${missingSigningProperties.joinToString()}."
+        }
+    }
+}
+
 android {
-    namespace = "com.chaos.chaos_bandpack"
+    namespace = "com.chaosstudio.sync"
     compileSdk = flutter.compileSdkVersion
     // 本机 SDK 是手动解包的(没有 package.xml), AGP 的自动补装认不出来, 会去远端
     // 拉清单并卡住。写死已解包的这版, 直接用它。
@@ -23,8 +46,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.chaos.chaos_bandpack"
+        applicationId = "com.chaosstudio.sync"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -37,11 +59,18 @@ android {
         versionName = flutter.versionName
     }
 
+    val studioRelease = signingConfigs.create("release") {
+        storeFile = signingProperties.getProperty("storeFile")
+            ?.let(signingPropertiesFile.parentFile::resolve)
+        storePassword = signingProperties.getProperty("storePassword")
+        keyAlias = signingProperties.getProperty("keyAlias")
+        keyPassword = signingProperties.getProperty("keyPassword")
+        storeType = "PKCS12"
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = studioRelease
         }
     }
 }

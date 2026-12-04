@@ -65,7 +65,7 @@ class ImportedCoreModule {
 class ImportedModuleStore {
   const ImportedModuleStore(this.directory);
 
-  static const _documents = MethodChannel('com.chaos.chaos_bandpack/documents');
+  static const _documents = MethodChannel('com.chaosstudio.sync/documents');
   static const maxModules = 24;
   final Directory directory;
 

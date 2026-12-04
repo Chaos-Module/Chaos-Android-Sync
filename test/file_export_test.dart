@@ -12,7 +12,7 @@ import 'fake_device.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('com.chaos.chaos_bandpack/documents');
+  const channel = MethodChannel('com.chaosstudio.sync/documents');
   const plugins = '/data/chaos/录像';
   const destination = 'content://documents/导出数据';
   final messenger =

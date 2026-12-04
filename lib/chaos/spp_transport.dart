@@ -11,7 +11,7 @@ import '../protocol/frame_link.dart';
 /// 服务通道 19 只在手环侧有意义, 手机不需要指定。
 abstract final class ChaosSpp {
   static const String uuid = '43434e31-0001-4a10-8000-4348414f5301';
-  static const String channel = 'com.chaos.chaos_bandpack/spp';
+  static const String channel = 'com.chaosstudio.sync/spp';
 
   /// 设备侧一次连接最多只接受 1 条; 读块 4 KiB 是 Kotlin 侧的缓冲, 与协议无关。
   static const int maxConnections = 1;

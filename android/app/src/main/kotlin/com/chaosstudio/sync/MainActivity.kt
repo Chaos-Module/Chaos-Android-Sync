@@ -1,4 +1,4 @@
-package com.chaos.chaos_bandpack
+package com.chaosstudio.sync
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MainActivity : FlutterActivity() {
 
     companion object {
-        private const val CHANNEL = "com.chaos.chaos_bandpack/spp"
+        private const val CHANNEL = "com.chaosstudio.sync/spp"
         private const val PERM_CODE = 0x5350
         private const val READ_CHUNK = 4096
     }

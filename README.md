@@ -97,7 +97,11 @@ flutter test
 flutter build apk --release --target-platform android-arm64
 ```
 
-测试交付默认使用 ARM64 Release APK，产物位于 `build/app/outputs/flutter-apk/app-release.apk`。当前测试版使用 Android 调试签名密钥，便于覆盖安装同一密钥签发的旧测试版。
+安卓应用 ID 为 `com.chaosstudio.sync`。Release 默认构建 ARM64 APK，产物位于 `build/app/outputs/flutter-apk/app-release.apk`，发布证书主体为 `CN=WenHuaYiYang, OU=Android, O=ChaosStudio`。
+
+Release 构建从用户目录 `~/.chaosstudio/android-sync/key.properties` 读取签名配置。也可通过环境变量 `CHAOS_ANDROID_SIGNING_PROPERTIES` 指定该文件。文件包含 `storeFile`、`storePassword`、`keyAlias` 和 `keyPassword`，其中 `storeFile` 指向 PKCS#12 密钥库，相对路径以配置文件所在目录为准。签名文件和密码均应保存在仓库外，后续更新继续使用同一应用 ID 和签名密钥。
+
+系统会将新应用 ID 安装为独立应用。旧版下载到共享目录的文件可继续访问，旧版的应用内设置和导入模块需要重新配置或导入。
 
 依赖已缓存时，可设置 `ANDROID_HOME` 并运行 `bash tool/build_apk.sh` 离线构建 Release 版。需要调试时可显式传入 `debug`。可用 `CHAOS_FLUTTER_MAVEN` 指定本地 Flutter 引擎镜像。普通构建使用仓库内资产。更新打包素材时使用 `dart run tool/sync_assets.dart ../Chaos-Module`。
 
