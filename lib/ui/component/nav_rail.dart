@@ -4,6 +4,7 @@ import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
 import 'app_icons.dart';
+import 'chaos_logo.dart';
 import 'layout.dart';
 import 'sync_navigation.dart';
 
@@ -77,12 +78,7 @@ class NavRail extends StatelessWidget {
                   // 用应用自己的图标, 而不是再画一枚 home: 侧栏第一行是品牌。
                   Tooltip(
                     message: 'Chaos 同步器',
-                    child: Image.asset(
-                      'assets/brand/app_icon.png',
-                      width: collapsed ? 38 : 48,
-                      height: collapsed ? 38 : 48,
-                      filterQuality: FilterQuality.high,
-                    ),
+                    child: ChaosLogo(size: collapsed ? 38 : 48),
                   ),
                   if (!collapsed) ...<Widget>[
                     const SizedBox(width: 12),

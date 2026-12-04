@@ -8,6 +8,7 @@ import '../../project/project_store.dart';
 import '../chaos_app.dart';
 import '../component/app_icons.dart';
 import '../component/arcade_frame.dart';
+import '../component/chaos_logo.dart';
 import '../component/feedback_banner.dart';
 import '../component/layout.dart';
 import '../component/maker_route.dart';
@@ -153,13 +154,7 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                   if (studio) ...[
                     const SizedBox(width: 12),
-                    Image.asset(
-                      'assets/brand/app_icon.png',
-                      width: 51,
-                      height: 51,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                    ),
+                    const ChaosLogo(size: 51),
                   ],
                 ],
               ),
@@ -343,19 +338,13 @@ class _ArcadeMasthead extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Image.asset(
-                    'assets/brand/app_icon.png',
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
-                  ),
+                  const ChaosLogo(size: 36),
                   const SizedBox(width: 10),
                   Flexible(
                     child: Material(
                       color: ArcadePalette.ink,
-                      shape: const StadiumBorder(
-                        side: BorderSide(color: Color(0xFF555762)),
+                      shape: ArcadePalette.keyShape.copyWith(
+                        side: const BorderSide(color: Color(0xFF555762)),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(

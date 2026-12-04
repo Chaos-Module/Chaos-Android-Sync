@@ -5,6 +5,7 @@ import 'package:chaos_bandpack/main.dart';
 import 'package:chaos_bandpack/ui/component/app_controls.dart';
 import 'package:chaos_bandpack/ui/component/app_icons.dart';
 import 'package:chaos_bandpack/ui/component/arcade_switch.dart';
+import 'package:chaos_bandpack/ui/component/chaos_logo.dart';
 import 'package:chaos_bandpack/ui/component/paper_card.dart';
 import 'package:chaos_bandpack/protocol/ops.dart';
 import 'package:chaos_bandpack/ui/component/sync_navigation.dart';
@@ -99,6 +100,16 @@ void main() {
     final stored = await SharedPreferences.getInstance();
     expect(stored.getString('theme_style'), 'arcade');
 
+    for (final segmented in [
+      find.byType(Segmented<Appearance>),
+      find.byType(Segmented<ThemeStyle>),
+    ]) {
+      final track =
+          find.descendant(of: segmented, matching: find.byType(Material));
+      expect(tester.widget<Material>(track.first).shape,
+          isA<BeveledRectangleBorder>());
+    }
+
     final dockLabel = find.text('悬浮底栏');
     final dockRow =
         find.ancestor(of: dockLabel, matching: find.byType(SettingRow));
@@ -107,6 +118,11 @@ void main() {
     await tester.ensureVisible(dockSwitch);
     await tester.pumpAndSettle();
     final floating = prefs.floatingDock;
+    final rail = find.descendant(
+        of: dockSwitch, matching: find.byType(AnimatedContainer));
+    final decoration = tester.widget<AnimatedContainer>(rail.first).decoration;
+    expect(
+        (decoration as ShapeDecoration).shape, isA<BeveledRectangleBorder>());
     await tester.tap(dockSwitch);
     await tester.pumpAndSettle();
     expect(prefs.floatingDock, !floating);
@@ -120,6 +136,8 @@ void main() {
     await tester.pumpAndSettle();
     final masthead = find.byKey(const ValueKey('arcade-home-masthead'));
     expect(masthead, findsOneWidget);
+    expect(find.descendant(of: masthead, matching: find.byType(ChaosLogo)),
+        findsOneWidget);
     expect(find.text('连接手环'), findsOneWidget);
     expect(find.text('未连接'), findsOneWidget);
     expect(ArcadePalette.isActive(tester.element(masthead)), isTrue);

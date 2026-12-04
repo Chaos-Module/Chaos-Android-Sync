@@ -44,7 +44,9 @@ class Segmented<T extends Object> extends StatelessWidget {
     final minCellHeight =
         studio ? 40.0 : (height - inset * 2).clamp(36.0, double.infinity);
     final shape = arcade
-        ? StadiumBorder(side: BorderSide(color: theme.colorScheme.outline))
+        ? ArcadePalette.selectionShape.copyWith(
+            side: BorderSide(color: theme.colorScheme.outline),
+          )
         : studio
             ? const StadiumBorder()
             : const RoundedRectangleBorder(

@@ -23,7 +23,7 @@ class ArcadeSwitch extends StatelessWidget {
         : Duration.zero;
     final border = value ? ArcadePalette.yellow : const Color(0xFF676975);
     final thumb = value ? ArcadePalette.yellow : const Color(0xFFA9ABB6);
-    const rail = StadiumBorder();
+    const rail = ArcadePalette.keyShape;
     final contrast = MediaQuery.highContrastOf(context);
     return Semantics(
       toggled: value,
