@@ -52,5 +52,6 @@ app.*.map.json
 /dist/
 /windows/flutter/ephemeral/
 /android/.gradle/
+/android/.kotlin/
 /android/local.properties
 *.iml

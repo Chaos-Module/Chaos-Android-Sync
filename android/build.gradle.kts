@@ -1,9 +1,9 @@
 allprojects {
     repositories {
-        // Flutter 的 release 引擎产物(flutter_embedding_release / arm64_v8a_release)
-        // 在 storage.googleapis.com 上, 本机 TLS 经常被 reset, Gradle 会卡在下载不返回。
-        // 这两个 artifact 已用 curl 预先取到本地仓库, 放在最前面让 Gradle 直接命中。
-        maven { url = uri("file:///C:/Users/YiYang/flutter-maven") }
+        // Optional local mirror for offline builds with cached Flutter engines.
+        providers.environmentVariable("CHAOS_FLUTTER_MAVEN").orNull?.let { directory ->
+            maven { url = uri(file(directory)) }
+        }
         // 同 settings.gradle.kts: 先走可达的镜像, 再退回官方源。
         maven { url = uri("https://maven.aliyun.com/repository/google") }
         maven { url = uri("https://maven.aliyun.com/repository/central") }

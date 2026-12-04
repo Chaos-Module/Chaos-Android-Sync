@@ -1,10 +1,9 @@
-# Chaos 同步器
+# Chaos Android 同步器
 
-在 Windows 或 Android 上制作字体和图标，保存为 Chaos 专属美化包（`.chp`），
+在 Android 上制作字体和图标，保存为 Chaos 专属美化包（`.chp`），
 或经 **ChaosConnect v1** 的经典蓝牙直接同步到手环，不必再生成投递表盘。
 
-这是 Kotlin 版 [chaos-bandpack](../chaos-bandpack) 的 Flutter 重写: 打包链路与 PC 脚本
-逐字节一致, 动效更强, 默认主题还原 Paper 那套。
+本仓库从 [chaos-bandpack](https://github.com/WenHuaYiYang/chaos-bandpack) 的 Flutter 同步器迁入，包含 Android 工程、Dart 源码、内置官方插件和回归测试。
 
 ## 能做什么
 
@@ -22,6 +21,7 @@
 | 文件 | 浏览手环目录、下载单个文件或整目录(录像)、上传、新建目录、重命名、删除 |
 | 安装资源包 | 直接选一份 `.chp` 安装到手环空闲槽位 |
 | 安装插件 | 勾选内置官方插件或导入多份 `.chx`，按队列逐项安装 |
+| Core 模块 | P67 实验版支持免重启加载、停用清理、重传启用及模块诊断 |
 | NSH 终端 | 全屏终端，解释 ANSI 颜色与擦行，支持 Ctrl+C 和清屏 |
 
 宽屏（≥900 逻辑像素）把底栏换成左侧导航栏，可收起成图标条；设置里能把底栏切成
@@ -44,6 +44,8 @@ P0 的四个桌面、美化插件与 P1 的六个工具插件已内置。P2 暂�
 
 ## 通信
 
+重写版 Core 的 P4 模块入口在「设备 → Core 模块」。当前内置文件管理目录预览，配套使用 P67 实验安装包。具体构建及真机验收范围见[插件使用与验证](docs/PLUGIN-SYNC.md#重写版-core-实验投递)。
+
 ```
 手机 ──经典蓝牙 SPP/RFCOMM── 手环
       UUID 43434e31-0001-4a10-8000-4348414f5301, 通道 19
@@ -65,17 +67,12 @@ SPP 默认值, 连不上手环的私有服务。两端同名同语义(方法 `ad
 `bonded` / `discover` / `pair` / `connect` / `send` / `close`, 回调 `chunk` / `closed`):
 
 - Android: `android/app/src/main/kotlin/com/chaos/chaos_bandpack/MainActivity.kt`
-- Windows: `windows/runner/spp_channel.cc`(WinSock 的 `AF_BTH` / RFCOMM)。
 
-Windows 优先用服务 UUID 查 SDP；未发现该服务、握手前被拒绝或等待超出第一阶段的预算时，
-只回退到当前固件的 ChaosConnect 专用通道 19，不试原厂串口或相机服务。
-两个串口尝试共用 24 秒等待预算；设备页会把打开串口和等待 HELLO 分开显示，两步都可取消。
 握手后，空闲时发 PING 续期，避免手环在 15 秒无有效请求后清掉会话、蓝牙却仍显示已连接。
 失联后同步器释放旧串口，可以直接点「重连」，不会重发之前的写入或终端命令。
 终端返回 BUSY 则只是手环终端正忙，不会因此关闭文件连接。
 
 `bonded` 只读系统确认已配对的设备，不发无线信号；`discover` 才主动扫描附近设备。
-Windows 的临时蓝牙连接并不等于配对，系统确认绑定后设备才会列入「已配对」。
 首次配对须在手环上点「发起蓝牙配对」，页面常亮不会延长 60 秒的配对窗口。
 
 ## 目录
@@ -94,15 +91,15 @@ lib/
 
 ## 构建
 
-```bash
-export PATH="/c/Users/YiYang/flutter-sdk/flutter/bin:$PATH"   # 或你自己的 flutter
-dart run tool/sync_assets.dart ../Chaos-Module                  # 同步打包素材
-flutter test --concurrency=1                                    # 本地回归
-bash tool/build_apk.sh release                                  # 出 apk
+准备 Flutter、JDK 21、Android SDK Platform 36、Build Tools 36.0.0 和 NDK 28.2.13676358。
+
+```sh
+flutter pub get
+flutter test
+flutter build apk --debug --target-platform android-arm64
 ```
 
-`tool/build_apk.sh` 把本机那几条绕坑参数(离线、阿里云镜像、arm64、真 NDK)固化在一起,
-不要直接 `flutter build apk` —— 那会在拉 SDK 清单时无限等待。
+依赖已缓存时，可设置 `ANDROID_HOME` 并运行 `bash tool/build_apk.sh debug` 离线构建。可用 `CHAOS_FLUTTER_MAVEN` 指定本地 Flutter 引擎镜像。普通构建使用仓库内资产。更新打包素材时使用 `dart run tool/sync_assets.dart ../Chaos-Module`。
 
 界面按手机的 468x880 设计, 平板/桌面窗口拉到 760 逻辑像素以上时首页自动排两列,
 单页内容限宽 720、底栏胶囊限宽 460 并居中。
