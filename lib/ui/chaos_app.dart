@@ -149,8 +149,7 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
           )
         : _page(_dest);
     final stage = _stage(page, motion && !apple);
-    final useRefraction = prefs.navGlass &&
-        (!apple || (motion && !MediaQuery.highContrastOf(context)));
+    final useRefraction = prefs.navGlass;
 
     final List<NavItem> navItems = <NavItem>[
       for (final Dest d in Dest.values) (label: d.label, icon: d.icon, activeIcon: d.activeIcon),
@@ -202,7 +201,7 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
                     Positioned(
                       left: Layout.gutter,
                       right: Layout.gutter,
-                      bottom: 12 + MediaQuery.viewPaddingOf(context).bottom,
+                      bottom: (useRefraction ? 8 : 12) + MediaQuery.viewPaddingOf(context).bottom,
                       // 宽屏上限宽: 五格胶囊拉满 1200dp 会变成一条扁带,
                       // 拇指也够不到中间那两格。
                       child: Center(
@@ -215,10 +214,8 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
                                   onSelect: (i) => _go(Dest.values[i]),
                                   tone: tone,
                                   labels: navLabels,
-                                  glassStyle: prefs.glassStyle,
                                   glassTint: prefs.glassTint,
                                   glassBlur: prefs.glassBlur,
-                                  glassGlow: prefs.glassGlow,
                                 )
                               : PaperNavCapsule(
                                   items: navItems,

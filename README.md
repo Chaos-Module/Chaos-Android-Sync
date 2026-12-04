@@ -25,6 +25,8 @@
 
 宽屏（≥900 逻辑像素）把底栏换成左侧导航栏，可收起成图标条。原「色场」设置自动迁入「Apple 风格」，使用分组内容、悬浮导航、横向页面转场和可从边缘滑动返回的内页。系统关闭动画时，切页和弹层会直接切换，高对比度模式会使用不透明的导航层。实现参考 [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/) 的材质、导航和动效规范。
 
+Apple 风格默认开启液态玻璃底栏。页签的中性透镜按下时抬起，横拖时跟随手指，松开后吸附至目标页签。玻璃与透镜的表现参考 [FlClash 的浮动底栏](https://github.com/chen08209/FlClash) 和 [Apple 标签栏指南](https://developer.apple.com/design/human-interface-guidelines/tab-bars)。
+
 - [`.chp` 美化包](docs/CHAOS-PACK-V1.md)：一份只能是字体或图标，含目标机型与资源校验信息。
 - `.chaosproj`：可继续编辑的工程，格式不变。
 - 旧投递表盘 `.bin`：从「打开工程」导入，制作页也保留兼容导出。

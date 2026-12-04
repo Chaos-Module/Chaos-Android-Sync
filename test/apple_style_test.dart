@@ -9,6 +9,7 @@ import 'package:chaos_bandpack/ui/theme/tone.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<UiPrefs> _boot(
@@ -31,7 +32,7 @@ Future<UiPrefs> _boot(
 }
 
 Finder _appTab(String label) => find.descendant(
-      of: find.byType(PaperNavCapsule),
+      of: find.byType(NavCapsule),
       matching: find.text(label),
     );
 
@@ -39,9 +40,9 @@ void main() {
   testWidgets('原色场设置迁入 Apple 风格，并可在设置中切换', (tester) async {
     final prefs = await _boot(tester, style: 'md3');
     expect(prefs.style, ThemeStyle.apple);
-    final nav = find.byType(PaperNavCapsule);
+    final nav = find.byType(NavCapsule);
     expect(ApplePalette.isActive(tester.element(nav)), isTrue);
-    expect(find.descendant(of: nav, matching: find.byType(BackdropFilter)),
+    expect(find.descendant(of: nav, matching: find.byType(AdaptiveGlass)),
         findsOneWidget);
 
     await tester.tap(_appTab('设置'));
@@ -52,9 +53,9 @@ void main() {
     await tester.tap(find.text('纸片'));
     await tester.pumpAndSettle();
     expect(prefs.style, ThemeStyle.paper);
-    expect(ApplePalette.isActive(tester.element(nav)), isFalse);
-    expect(find.descendant(of: nav, matching: find.byType(BackdropFilter)),
-        findsNothing);
+    expect(nav, findsNothing);
+    final plainNav = find.byType(PaperNavCapsule);
+    expect(ApplePalette.isActive(tester.element(plainNav)), isFalse);
     final stored = await SharedPreferences.getInstance();
     expect(stored.getString('theme_style'), 'paper');
     expect(tester.takeException(), isNull);
@@ -139,6 +140,7 @@ void main() {
         tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await _boot(tester, appearance: 'dark', size: const Size(1150, 780));
     expect(find.byType(PaperNavCapsule), findsNothing);
+    expect(find.byType(NavCapsule), findsNothing);
     final rail = find.byType(NavRail);
     expect(rail, findsOneWidget);
     final railContext = tester.element(rail);

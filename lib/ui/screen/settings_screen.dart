@@ -92,38 +92,21 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                 SettingToggle(
                   value: prefs.navGlass,
                   onChanged: prefs.setNavGlass,
-                  title: prefs.style == ThemeStyle.apple ? '增强玻璃折射' : '液态玻璃底栏',
+                  title: '液态玻璃底栏',
                 ),
                 if (prefs.navGlass) ...<Widget>[
                   const SizedBox(height: 6),
-                  const SettingRow(title: '玻璃版本', subtitle: 'iOS 26 折射更重，iOS 27 更克制'),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 4),
-                    child: Segmented<NavGlassStyle>(
-                      value: prefs.glassStyle,
-                      items: const <NavGlassStyle, String>{
-                        NavGlassStyle.ios26: 'iOS 26',
-                        NavGlassStyle.ios27: 'iOS 27',
-                      },
-                      onChanged: prefs.setGlassStyle,
-                    ),
-                  ),
                   _GlassSlider(
-                    label: '染色浓度',
-                    hint: '越高越不透明，花哨壁纸上文字更清楚',
+                    label: '玻璃不透明度',
+                    hint: '调高后，底栏文字更容易看清',
                     value: prefs.glassTint,
                     onChanged: prefs.setGlassTint,
                   ),
                   _GlassSlider(
                     label: '模糊强度',
-                    hint: '背景透上来的糊度',
+                    hint: '调整底栏后方内容的模糊程度',
                     value: prefs.glassBlur,
                     onChanged: prefs.setGlassBlur,
-                  ),
-                  SettingToggle(
-                    value: prefs.glassGlow,
-                    onChanged: prefs.setGlassGlow,
-                    title: '选中格辉光',
                   ),
                 ],
               ],
