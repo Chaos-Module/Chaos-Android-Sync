@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../component/maker_scaffold.dart';
+import '../component/app_icons.dart';
+import '../theme/apple_palette.dart';
 import '../theme/tone.dart';
 
 /// 资源商店: 现在是空白页。
@@ -14,10 +16,21 @@ class StoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PageTone tone = ToneScope.of(context);
+    final apple = ApplePalette.isActive(context);
 
     return MakerScaffold(
       title: '资源商店',
       children: <Widget>[
+        if (apple)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 76),
+            child: Column(children: [
+              Icon(AppIcons.store, size: 50, color: tone.muted),
+              const SizedBox(height: 16),
+              Text('暂无可下载的资源', textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+            ]),
+          )
+        else
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 28, 4, 0),
           child: Text(

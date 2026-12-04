@@ -1,4 +1,7 @@
-import 'package:flutter/cupertino.dart' show CupertinoThemeData;
+import 'dart:math' as math;
+
+import 'package:flutter/cupertino.dart'
+    show CupertinoTextThemeData, CupertinoThemeData;
 import 'package:flutter/material.dart';
 
 import 'paper_palette.dart';
@@ -6,12 +9,25 @@ import 'paper_palette.dart';
 /// Appearance for the former 色场 option. Content surfaces and controls use
 /// separate color roles so navigation can float above opaque, legible groups.
 abstract final class ApplePalette {
-  static const surfaceShape = ContinuousRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(28)),
+  static const groupRadius = 28.0;
+  static const sheetRadius = 36.0;
+  static const surfaceShape = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(groupRadius)),
   );
-  static const controlShape = ContinuousRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(22)),
+  static const sheetShape = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(sheetRadius)),
   );
+
+  // Adjacent corners share a center as spacing increases inside a surface.
+  static RoundedSuperellipseBorder insetShape(
+    double outerRadius,
+    double inset, {
+    double minimum = 0,
+  }) =>
+      RoundedSuperellipseBorder(
+        borderRadius:
+            BorderRadius.circular(math.max(minimum, outerRadius - inset)),
+      );
 
   static bool isActive(BuildContext context) =>
       Theme.of(context).extension<_AppleAppearance>() != null;
@@ -70,8 +86,17 @@ abstract final class ApplePalette {
       extensions: const [_AppleAppearance()],
       splashFactory: NoSplash.splashFactory,
       highlightColor: accent.withValues(alpha: 0.10),
-      cupertinoOverrideTheme:
-          CupertinoThemeData(brightness: brightness, primaryColor: accent),
+      cupertinoOverrideTheme: CupertinoThemeData(
+        brightness: brightness,
+        primaryColor: accent,
+        textTheme: CupertinoTextThemeData(
+          actionTextStyle: typography.labelLarge?.copyWith(
+            fontFamily: PaperPalette.fontFamily,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
       textTheme: typography.copyWith(
         headlineLarge: typography.headlineMedium
             ?.copyWith(fontSize: 34, height: 1.16, letterSpacing: -0.7),
@@ -88,14 +113,17 @@ abstract final class ApplePalette {
       cardTheme: base.cardTheme.copyWith(color: group, shape: surfaceShape),
       dividerTheme:
           DividerThemeData(color: separator, thickness: 0.75, space: 0.75),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: accent,
+        linearTrackColor: fill,
+        linearMinHeight: 5,
+        borderRadius: const BorderRadius.all(Radius.circular(3)),
+      ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: group,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         modalBarrierColor: Colors.black.withValues(alpha: dark ? 0.55 : 0.30),
-        shape: const ContinuousRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(44)),
-        ),
-        clipBehavior: Clip.antiAlias,
+        clipBehavior: Clip.none,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: group,

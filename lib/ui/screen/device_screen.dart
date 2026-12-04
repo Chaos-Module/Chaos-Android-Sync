@@ -14,6 +14,7 @@ import '../../chaos/spp_transport.dart' show SppPeer;
 import '../../protocol/cc_client.dart';
 import '../../protocol/ops.dart';
 import '../component/app_icons.dart';
+import '../component/app_controls.dart';
 import '../component/feedback_banner.dart';
 import '../component/link_pulse.dart';
 import '../component/maker_route.dart';
@@ -190,6 +191,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
         ? _session.reconnectDevice
         : null;
     final bool canCancel = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows && _session.isConnecting;
+    final apple = ApplePalette.isActive(context);
     return PaperCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,15 +254,16 @@ class _DeviceScreenState extends State<DeviceScreen> {
           if (canCancel)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(
+              child: AppButton(
+                style: AppButtonStyle.plain,
                 onPressed: _session.canceling ? null : () => unawaited(_session.disconnect()),
-                child: const Text('取消连接'),
+                label: const Text('取消连接'),
               ),
             ),
           if (reconnect != null)
             Align(
               alignment: Alignment.centerLeft,
-              child: FilledButton.icon(
+              child: AppButton(
                 onPressed: locked ? null : () => _connect(reconnect),
                 icon: const Icon(AppIcons.refresh, size: 18),
                 label: const Text('重连'),
@@ -269,14 +272,20 @@ class _DeviceScreenState extends State<DeviceScreen> {
           if (!ready && _session.devices.isEmpty && !searching)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: AppButton(style: AppButtonStyle.plain,
                 onPressed: locked ? null : () => _guard((_) => _session.scan()),
                 icon: const Icon(AppIcons.refresh, size: 18),
                 label: Text(_session.adapter == 'on' ? '重新读取已配对' : '检查蓝牙'),
               ),
             ),
-          for (final BandDevice d in _session.devices)
+          if (apple && _session.devices.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const SectionLabel('已配对设备'),
+          ],
+          for (final (index, d) in _session.devices.indexed) ...[
+            if (apple && index > 0) const Divider(indent: 32),
             SettingRow(
+              leading: apple ? Icon(AppIcons.device, size: 20, color: tone.accent) : null,
               title: d.name,
               subtitle: d.address,
               onTap: locked || ready ? null : () => _connect(d),
@@ -284,6 +293,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                   ? const Icon(AppIcons.ok, size: 20)
                   : const Icon(AppIcons.linked, size: 20),
             ),
+          ],
           if (!ready) ...<Widget>[
             const SizedBox(height: 6),
             _searchBlock(tone, searching: searching, locked: locked),
@@ -322,7 +332,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
             ),
             if (searching)
-              const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+              const AppActivityIndicator(size: 16),
           ],
         ),
         if (searching)
@@ -348,7 +358,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
             subtitle: p.name.isEmpty ? '未配对' : p.address + ' · 未配对',
             trailing: locked
                 ? null
-                : TextButton(
+                : AppButton(
+                    style: AppButtonStyle.plain,
                     onPressed: () => _guard((current) async {
                       final bool ok = await _session.pair(p);
                       if (!ok && current()) {
@@ -357,13 +368,13 @@ class _DeviceScreenState extends State<DeviceScreen> {
                         ));
                       }
                     }),
-                    child: const Text('配对'),
+                    label: const Text('配对'),
                   ),
           ),
         const SizedBox(height: 4),
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton.icon(
+          child: AppButton(style: AppButtonStyle.plain,
             onPressed: locked
                 ? null
                 : () async {
@@ -465,7 +476,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: AppButton(style: AppButtonStyle.plain,
                 onPressed: _busy ? null : () => _guard((_) => _session.refreshAccess()),
                 icon: const Icon(AppIcons.refresh, size: 17),
                 label: const Text('刷新权限'),
@@ -514,7 +525,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
+            child: AppButton(style: AppButtonStyle.tinted,
               onPressed: !canRead || _busy ? null : _openFiles,
               icon: const Icon(AppIcons.folder, size: 18),
               label: const Text('打开文件管理'),
@@ -565,7 +576,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
+            child: AppButton(style: AppButtonStyle.tinted,
               onPressed: !supported || _busy ? null : _installPack,
               icon: const Icon(AppIcons.build, size: 18),
               label: const Text('选择美化包'),
@@ -656,7 +667,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
         _operationProgress(_DeviceAction.modules),
         const SizedBox(height: 12),
-        FilledButton.tonalIcon(
+        AppButton(style: AppButtonStyle.tinted,
           onPressed: _busy || !_ready ? null : _manageCoreModules,
           icon: const Icon(AppIcons.download, size: 18),
           label: const Text('管理模块'),
@@ -780,7 +791,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
+            child: AppButton(style: AppButtonStyle.tinted,
               onPressed: !hasNsh || _busy ? null : _openTerminal,
               icon: const Icon(AppIcons.forward, size: 18),
               label: const Text('打开终端'),

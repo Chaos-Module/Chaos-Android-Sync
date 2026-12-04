@@ -12,11 +12,13 @@ import '../../chaos/session_scope.dart';
 import '../../protocol/cc_client.dart';
 import '../../protocol/ops.dart';
 import '../component/app_icons.dart';
+import '../component/app_controls.dart';
 import '../component/back_chevron.dart';
 import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
 import '../theme/motion.dart';
+import '../theme/apple_palette.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 
@@ -174,17 +176,12 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   Future<void> _delete(CcEntry entry) async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppConfirmation(
       context: context,
-      animationStyle: dialogAnimationStyle(context),
-      builder: (context) => AlertDialog(
-        title: Text('删除 ' + entry.name + '?'),
-        content: Text(entry.isDir ? '目录必须为空才能删。' : '删除后无法恢复。'),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('删除')),
-        ],
-      ),
+      title: '删除「${entry.name}」？',
+      message: entry.isDir ? '只能删除空目录。' : '此文件会从手环移除。',
+      action: '删除',
+      destructive: true,
     );
     if (ok != true || !mounted) return;
     await _run((engine) async {
@@ -212,26 +209,10 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   Future<String?> _ask(String title, String label, String initial) {
-    final controller = TextEditingController(text: initial);
     return showDialog<String>(
       context: context,
       animationStyle: dialogAnimationStyle(context),
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(labelText: label),
-          onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
-        ),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
+      builder: (_) => _FileNameDialog(title: title, label: label, initial: initial),
     );
   }
 
@@ -239,6 +220,7 @@ class _FilesScreenState extends State<FilesScreen> {
   Widget build(BuildContext context) {
     final tone = ToneScope.of(context);
     final theme = Theme.of(context);
+    final apple = ApplePalette.isActive(context);
     final access = _session.access;
     final bool canWrite = access?.allows(CcPerm.write) ?? false;
     final bool canDelete = access?.allows(CcPerm.deleteRename) ?? false;
@@ -250,7 +232,7 @@ class _FilesScreenState extends State<FilesScreen> {
       actions: <Widget>[
         IconButton(
           tooltip: '新建文件夹',
-          onPressed: _busy ? null : _mkdir,
+          onPressed: _busy || !canWrite ? null : _mkdir,
           icon: const Icon(AppIcons.add),
         ),
         IconButton(
@@ -274,19 +256,21 @@ class _FilesScreenState extends State<FilesScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        Row(
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
           children: <Widget>[
-            TextButton.icon(
-              onPressed: _busy ? null : () => _open(_parent(_path)),
-              icon: const Icon(AppIcons.upload, size: 17),
+            AppButton(style: AppButtonStyle.plain,
+              onPressed: _busy || _path == '/' ? null : () => _open(_parent(_path)),
+              icon: const Icon(Icons.arrow_upward_rounded, size: 17),
               label: const Text('上一级'),
             ),
-            TextButton.icon(
+            AppButton(style: AppButtonStyle.plain,
               onPressed: _busy ? null : _refresh,
               icon: const Icon(AppIcons.refresh, size: 17),
               label: const Text('刷新'),
             ),
-            TextButton.icon(
+            AppButton(style: AppButtonStyle.plain,
               onPressed: _busy ? null : _downloadFolder,
               icon: const Icon(AppIcons.download, size: 17),
               label: const Text('下载此目录'),
@@ -327,7 +311,7 @@ class _FilesScreenState extends State<FilesScreen> {
               if (_entries == null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Text('正在读取…', style: TextStyle(fontSize: 12.5, color: tone.muted)),
+                  child: Text(_busy ? '正在读取…' : '目录暂不可用', style: theme.textTheme.bodySmall),
                 )
               else if (_entries!.isEmpty)
                 Padding(
@@ -335,16 +319,18 @@ class _FilesScreenState extends State<FilesScreen> {
                   child: Text('空目录', style: TextStyle(fontSize: 12.5, color: tone.muted)),
                 )
               else
-                for (final entry in _entries!)
+                for (final (index, entry) in _entries!.indexed) ...[
+                  if (apple && index > 0) const Divider(indent: 38),
                   _FileRow(
                     entry: entry,
                     busy: _busy,
                     tone: tone,
                     onOpen: entry.isDir && !_busy ? () => _open(_join(_path, entry.name)) : null,
                     onDownload: entry.isDir || _busy ? null : () => _download(entry),
-                    onRename: _busy ? null : () => _rename(entry),
-                    onDelete: _busy ? null : () => _delete(entry),
+                    onRename: _busy || !canDelete ? null : () => _rename(entry),
+                    onDelete: _busy || !canDelete ? null : () => _delete(entry),
                   ),
+                ],
             ],
           ),
         ),
@@ -372,6 +358,55 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 }
 
+class _FileNameDialog extends StatefulWidget {
+  const _FileNameDialog({required this.title, required this.label, required this.initial});
+
+  final String title;
+  final String label;
+  final String initial;
+
+  @override
+  State<_FileNameDialog> createState() => _FileNameDialogState();
+}
+
+class _FileNameDialogState extends State<_FileNameDialog> {
+  late final controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    void submit() => Navigator.of(context).pop(controller.text.trim());
+    final field = AppTextField(
+      controller: controller,
+      autofocus: true,
+      textInputAction: TextInputAction.done,
+      decoration: InputDecoration(labelText: widget.label),
+      onSubmitted: (_) => submit(),
+    );
+    if (ApplePalette.isActive(context)) {
+      return AppAlert(
+        title: widget.title,
+        content: field,
+        action: '确定',
+        onConfirm: submit,
+      );
+    }
+    return AlertDialog(
+      title: Text(widget.title),
+      content: field,
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
+        FilledButton(onPressed: submit, child: const Text('确定')),
+      ],
+    );
+  }
+}
+
 class _FileRow extends StatelessWidget {
   const _FileRow({
     required this.entry,
@@ -391,11 +426,32 @@ class _FileRow extends StatelessWidget {
   final VoidCallback? onRename;
   final VoidCallback? onDelete;
 
+  Future<void> _showActions(BuildContext context) async {
+    final choice = await showAppActionSheet(context, title: entry.name, items: [
+      if (onDownload != null) const AppActionSheetItem('download', '下载'),
+      if (onRename != null) const AppActionSheetItem('rename', '重命名'),
+      if (onDelete != null) const AppActionSheetItem('delete', '删除', destructive: true),
+    ]);
+    if (!context.mounted) return;
+    _applyAction(choice);
+  }
+
+  void _applyAction(String? action) {
+    switch (action) {
+      case 'download': onDownload?.call();
+      case 'rename': onRename?.call();
+      case 'delete': onDelete?.call();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final apple = ApplePalette.isActive(context);
+    final hasActions = onDownload != null || onRename != null || onDelete != null;
     return InkWell(
       onTap: onOpen,
+      onLongPress: apple && hasActions && !busy ? () => _showActions(context) : null,
       borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
@@ -404,7 +460,7 @@ class _FileRow extends StatelessWidget {
             Icon(
               entry.isDir ? AppIcons.folder : AppIcons.file,
               size: 19,
-              color: tone.muted,
+              color: apple && entry.isDir ? tone.accent : tone.muted,
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -430,18 +486,24 @@ class _FileRow extends StatelessWidget {
                 onPressed: busy ? null : onDownload,
                 icon: const Icon(AppIcons.download, size: 18),
               ),
-            PopupMenuButton<String>(
+            if (apple && hasActions)
+              IconButton(
+                tooltip: '更多',
+                onPressed: busy ? null : () => _showActions(context),
+                icon: const Icon(Icons.more_horiz_rounded, size: 22),
+              )
+            else if (!apple && (onRename != null || onDelete != null))
+              PopupMenuButton<String>(
               enabled: !busy,
               tooltip: '更多',
-              onSelected: (value) {
-                if (value == 'rename') onRename?.call();
-                if (value == 'delete') onDelete?.call();
-              },
-              itemBuilder: (context) => const <PopupMenuEntry<String>>[
-                PopupMenuItem<String>(value: 'rename', child: Text('重命名')),
-                PopupMenuItem<String>(value: 'delete', child: Text('删除')),
+              onSelected: _applyAction,
+              itemBuilder: (context) => <PopupMenuEntry<String>>[
+                if (onRename != null) const PopupMenuItem<String>(value: 'rename', child: Text('重命名')),
+                if (onDelete != null) const PopupMenuItem<String>(value: 'delete', child: Text('删除')),
               ],
             ),
+            if (apple && entry.isDir && onOpen != null)
+              Icon(Icons.chevron_right_rounded, size: 20, color: tone.muted),
           ],
         ),
       ),

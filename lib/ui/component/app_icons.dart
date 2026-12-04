@@ -53,6 +53,7 @@ abstract final class AppIcons {
   static const IconData slots = MingCuteIcons.layoutGridLine;
   static const IconData add = MingCuteIcons.addLine;
   static const IconData clear = MingCuteIcons.closeCircleLine;
+  static const IconData closeFilled = MingCuteIcons.closeCircleFill;
   static const IconData forward = MingCuteIcons.arrowRightLine;
   static const IconData chevronRight = MingCuteIcons.arrowRightLine;
 
@@ -62,6 +63,8 @@ abstract final class AppIcons {
 
   // 状态
   static const IconData ok = MingCuteIcons.checkCircleLine;
+  static const IconData selected = MingCuteIcons.checkCircleFill;
+  static const IconData unselected = MingCuteIcons.roundLine;
   static const IconData info = MingCuteIcons.informationLine;
   static const IconData warn = MingCuteIcons.alertLine;
   static const IconData error = MingCuteIcons.closeCircleLine;

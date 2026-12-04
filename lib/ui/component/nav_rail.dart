@@ -53,13 +53,17 @@ class NavRail extends StatelessWidget {
       child: Container(
       width: collapsed ? Layout.railCollapsedWidth : Layout.railWidth,
       margin: apple ? const EdgeInsets.fromLTRB(8, 10, 6, 10) : null,
-      decoration: BoxDecoration(
-        color: tone.card,
-        borderRadius: apple ? BorderRadius.circular(22) : null,
-        border: apple
-            ? Border.all(color: theme.colorScheme.outlineVariant)
-            : Border(right: BorderSide(color: tone.muted.withValues(alpha: 0.12))),
-      ),
+      decoration: apple
+          ? ShapeDecoration(
+              color: tone.card,
+              shape: ApplePalette.surfaceShape.copyWith(
+                side: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            )
+          : BoxDecoration(
+              color: tone.card,
+              border: Border(right: BorderSide(color: tone.muted.withValues(alpha: 0.12))),
+            ),
       child: SafeArea(
         right: false,
         bottom: false,
@@ -186,16 +190,21 @@ class _RailItem extends StatelessWidget {
       label: item.label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(13),
+        customBorder: apple ? const StadiumBorder() : null,
+        borderRadius: apple ? null : BorderRadius.circular(13),
         child: AnimatedContainer(
           duration: motion ? const Duration(milliseconds: 220) : Duration.zero,
           curve: Curves.easeOutCubic,
           padding: EdgeInsets.symmetric(horizontal: labels ? 14 : 0, vertical: 13),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: active
                 ? (apple ? theme.colorScheme.primaryContainer : tone.deep.withValues(alpha: 0.12))
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(13),
+            shape: apple
+                ? const StadiumBorder()
+                : const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(13)),
+                  ),
           ),
           child: row,
         ),

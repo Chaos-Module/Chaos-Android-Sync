@@ -18,6 +18,7 @@ class PaperCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(18),
     this.onTap,
     this.border = false,
+    this.appleShape = ApplePalette.surfaceShape,
     super.key,
   });
 
@@ -25,6 +26,7 @@ class PaperCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final bool border;
+  final RoundedSuperellipseBorder appleShape;
 
   @override
   Widget build(BuildContext context) {
@@ -36,9 +38,8 @@ class PaperCard extends StatelessWidget {
       return Material(
         color: tone.card,
         shape: border
-            ? ApplePalette.surfaceShape
-                .copyWith(side: BorderSide(color: s.outlineVariant))
-            : ApplePalette.surfaceShape,
+            ? appleShape.copyWith(side: BorderSide(color: s.outlineVariant))
+            : appleShape,
         clipBehavior: Clip.antiAlias,
         child: onTap == null ? inner : InkWell(onTap: onTap, child: inner),
       );
@@ -147,11 +148,17 @@ class SettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PageTone tone = ToneScope.of(context);
+    final apple = ApplePalette.isActive(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+      customBorder: apple
+          ? ApplePalette.insetShape(ApplePalette.groupRadius, 10)
+          : const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(PaperPalette.shapeSm)),
+            ),
+      child: Container(
+        constraints: BoxConstraints(minHeight: apple ? 49 : 0),
+        padding: EdgeInsets.symmetric(vertical: apple ? 12 : 10),
         child: Row(
           children: <Widget>[
             if (leading != null) ...<Widget>[

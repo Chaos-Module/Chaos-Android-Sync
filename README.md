@@ -23,9 +23,11 @@
 | Core 模块 | 管理内置官方模块和已获手环批准的 Cube 模块，支持批量启停和模块诊断 |
 | NSH 终端 | 全屏终端，解释 ANSI 颜色与擦行，支持 Ctrl+C 和清屏 |
 
-宽屏（≥900 逻辑像素）把底栏换成左侧导航栏，可收起成图标条。原「色场」设置自动迁入「Apple 风格」，使用分组内容、悬浮导航、横向页面转场和可从边缘滑动返回的内页。系统关闭动画时，切页和弹层会直接切换，高对比度模式会使用不透明的导航层。实现参考 [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/) 的材质、导航和动效规范。
+宽屏（≥900 逻辑像素）把底栏换成左侧导航栏，可收起成图标条。新安装默认使用「Apple 风格」，原「色场」设置自动迁入。首页、商店、设置、设备和各制作工具使用统一的分组、按钮和横向转场，内页可从边缘滑动返回。文件管理长按项目可打开底部操作菜单，删除和移除模块包有独立确认提示。系统关闭动画时，切页和弹层会直接切换，高对比度模式会使用不透明的导航层。实现参考 [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/) 的材质、导航和动效规范。
 
 Apple 风格默认开启液态玻璃底栏。页签的中性透镜按下时抬起，横拖时跟随手指，松开后吸附至目标页签。玻璃与透镜的表现参考 [FlClash 的浮动底栏](https://github.com/chen08209/FlClash) 和 [Apple 标签栏指南](https://developer.apple.com/design/human-interface-guidelines/tab-bars)。
+
+内容分组使用连续曲线，分段选择和操作按钮使用胶囊形。浮动面板内的列表按照内边距计算内层圆角，滚动内容经过标题栏时使用渐变模糊。形状规则参考 [Apple 的 Liquid Glass 迁移指南](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass) 和 [同心圆角文档](https://developer.apple.com/documentation/swiftui/concentricrectangle)，半径按 Android 布局适配。
 
 - [`.chp` 美化包](docs/CHAOS-PACK-V1.md)：一份只能是字体或图标，含目标机型与资源校验信息。
 - `.chaosproj`：可继续编辑的工程，格式不变。

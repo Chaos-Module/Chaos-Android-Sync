@@ -92,62 +92,81 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
 
               return SizedBox(
                 height: height,
-                child: widget.builder(
-                  context,
-                  Semantics(
-                    container: true,
-                    label: '调整抽屉高度',
-                    value: heightLabel(height),
-                    increasedValue: heightLabel(higher),
-                    decreasedValue: heightLabel(lower),
-                    onIncrease: higher > height ? () => settle(higher) : null,
-                    onDecrease: lower < height ? () => settle(lower) : null,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      onVerticalDragStart: (_) => _heightFraction.stop(),
-                      onVerticalDragUpdate: (details) {
-                        final current = (_heightFraction.value * screenHeight)
-                            .clamp(minHeight, maxHeight);
-                        _heightFraction.value = (current - details.delta.dy)
-                                .clamp(minHeight, maxHeight) /
-                            screenHeight;
-                      },
-                      onVerticalDragEnd: apple
-                          ? (details) {
-                              final velocity = -(details.primaryVelocity ?? 0);
-                              final projected =
-                                  _heightFraction.value * screenHeight +
-                                      velocity * 0.12;
-                              final target = detents.reduce((best, next) =>
-                                  (best - projected).abs() <=
-                                          (next - projected).abs()
-                                      ? best
-                                      : next);
-                              settle(target, velocity);
-                            }
-                          : null,
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: apple ? 44 : 32,
-                        child: Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: handleColor.withAlpha(130),
-                              borderRadius: BorderRadius.circular(2),
+                child: _surface(
+                    context,
+                    apple,
+                    widget.builder(
+                      context,
+                      Semantics(
+                        container: true,
+                        label: '调整抽屉高度',
+                        value: heightLabel(height),
+                        increasedValue: heightLabel(higher),
+                        decreasedValue: heightLabel(lower),
+                        onIncrease:
+                            higher > height ? () => settle(higher) : null,
+                        onDecrease: lower < height ? () => settle(lower) : null,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          excludeFromSemantics: true,
+                          onVerticalDragStart: (_) => _heightFraction.stop(),
+                          onVerticalDragUpdate: (details) {
+                            final current =
+                                (_heightFraction.value * screenHeight)
+                                    .clamp(minHeight, maxHeight);
+                            _heightFraction.value = (current - details.delta.dy)
+                                    .clamp(minHeight, maxHeight) /
+                                screenHeight;
+                          },
+                          onVerticalDragEnd: apple
+                              ? (details) {
+                                  final velocity =
+                                      -(details.primaryVelocity ?? 0);
+                                  final projected =
+                                      _heightFraction.value * screenHeight +
+                                          velocity * 0.12;
+                                  final target = detents.reduce((best, next) =>
+                                      (best - projected).abs() <=
+                                              (next - projected).abs()
+                                          ? best
+                                          : next);
+                                  settle(target, velocity);
+                                }
+                              : null,
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: apple ? 44 : 32,
+                            child: Center(
+                              child: Container(
+                                width: 36,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: handleColor.withAlpha(130),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
+                    )),
               );
             },
           );
         },
+      ),
+    );
+  }
+
+  Widget _surface(BuildContext context, bool apple, Widget child) {
+    if (!apple) return child;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        shape: ApplePalette.sheetShape,
+        clipBehavior: Clip.antiAlias,
+        child: child,
       ),
     );
   }

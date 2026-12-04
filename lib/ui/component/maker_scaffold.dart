@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../theme/apple_palette.dart';
@@ -175,10 +177,7 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 12),
                 child: Center(
-                  child: Material(
-                    color: tone.card,
-                    shape: const StadiumBorder(),
-                    clipBehavior: Clip.antiAlias,
+                  child: AppleToolbarSurface(
                     child: Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
                   ),
                 ),
@@ -186,21 +185,28 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
           ],
           toolbarHeight: toolbarHeight,
           expandedHeight: toolbarHeight + (isRoot ? 36 : 46),
-          backgroundColor: tone.field.withValues(alpha: MediaQuery.highContrastOf(context) ? 1 : 0.96),
+          backgroundColor: Colors.transparent,
           foregroundColor: tone.onField,
           surfaceTintColor: Colors.transparent,
-          flexibleSpace: FlexibleSpaceBar(
-            centerTitle: false,
-            expandedTitleScale: 1.65,
-            collapseMode: CollapseMode.none,
-            titlePadding: EdgeInsetsDirectional.only(start: widget.leading == null ? Layout.gutter : 58, end: 12, bottom: 12),
-            title: Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textScaler: scale.clamp(maxScaleFactor: 1.35),
-              style: theme.textTheme.titleLarge?.copyWith(color: tone.onField, fontWeight: FontWeight.w700),
-            ),
+          scrolledUnderElevation: 0,
+          flexibleSpace: Stack(
+            fit: StackFit.expand,
+            children: [
+              _AppleScrollEdge(color: tone.field),
+              FlexibleSpaceBar(
+                centerTitle: false,
+                expandedTitleScale: 1.65,
+                collapseMode: CollapseMode.none,
+                titlePadding: EdgeInsetsDirectional.only(start: widget.leading == null ? Layout.gutter : 58, end: 12, bottom: 12),
+                title: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textScaler: scale.clamp(maxScaleFactor: 1.35),
+                  style: theme.textTheme.titleLarge?.copyWith(color: tone.onField, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
         ),
         SliverPadding(
@@ -250,6 +256,62 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
           child: child,
         ),
       );
+}
+
+/// Floating navigation controls share one glass surface.
+class AppleToolbarSurface extends StatelessWidget {
+  const AppleToolbarSurface({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final solid = MediaQuery.highContrastOf(context);
+    final shape = StadiumBorder(
+      side: BorderSide(
+        color: Colors.white.withValues(alpha: theme.brightness == Brightness.dark ? 0.12 : 0.66),
+      ),
+    );
+    final button = Material(
+      color: colors.surfaceContainer.withValues(alpha: solid ? 1 : 0.80),
+      shape: shape,
+      child: child,
+    );
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: solid
+          ? button
+          : BackdropFilter(filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: button),
+    );
+  }
+}
+
+class _AppleScrollEdge extends StatelessWidget {
+  const _AppleScrollEdge({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.highContrastOf(context)) return ColoredBox(color: color);
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [color, color.withValues(alpha: 0.9), color.withValues(alpha: 0.68)],
+              stops: const [0, 0.76, 1],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 给内容块之间补留白。[SectionLabel] 自带上下留白, 挨着它就不再叠。

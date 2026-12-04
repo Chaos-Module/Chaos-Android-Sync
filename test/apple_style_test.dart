@@ -1,8 +1,15 @@
+import 'package:chaos_bandpack/chaos/file_engine.dart';
+import 'package:chaos_bandpack/chaos/session.dart';
+import 'package:chaos_bandpack/chaos/session_scope.dart';
 import 'package:chaos_bandpack/main.dart';
+import 'package:chaos_bandpack/ui/component/app_controls.dart';
+import 'package:chaos_bandpack/protocol/ops.dart';
 import 'package:chaos_bandpack/ui/component/nav_capsule.dart';
 import 'package:chaos_bandpack/ui/component/nav_rail.dart';
 import 'package:chaos_bandpack/ui/component/resizable_plugin_drawer.dart';
+import 'package:chaos_bandpack/ui/component/segmented.dart';
 import 'package:chaos_bandpack/ui/prefs.dart';
+import 'package:chaos_bandpack/ui/screen/files_screen.dart';
 import 'package:chaos_bandpack/ui/theme/apple_palette.dart';
 import 'package:chaos_bandpack/ui/theme/motion.dart';
 import 'package:chaos_bandpack/ui/theme/tone.dart';
@@ -14,7 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Future<UiPrefs> _boot(
   WidgetTester tester, {
-  String style = 'apple',
+  String? style,
   String appearance = 'light',
   Size size = const Size(393, 852),
 }) async {
@@ -22,7 +29,7 @@ Future<UiPrefs> _boot(
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({
-    'theme_style': style,
+    if (style != null) 'theme_style': style,
     'appearance': appearance,
   });
   final prefs = await UiPrefs.load();
@@ -36,7 +43,105 @@ Finder _appTab(String label) => find.descendant(
       matching: find.text(label),
     );
 
+class _Files extends Fake implements FileEngine {
+  String? name = 'index.txt';
+  final changes = <String>[];
+
+  @override
+  Future<List<CcEntry>> listAll(String path, {int limit = 16}) async => [
+        if (name case final file?) CcEntry(file, false, 128, 0),
+      ];
+
+  @override
+  Future<void> rename(String from, String to) async {
+    changes.add('$from → $to');
+    name = to.split('/').last;
+  }
+
+  @override
+  Future<void> remove(String path) async {
+    changes.add(path);
+    name = null;
+  }
+}
+
+class _FileSession extends ChaosSession {
+  @override
+  final _Files engine = _Files();
+
+  @override
+  bool get isReady => true;
+
+  @override
+  CcAccess get access => CcAccess(
+        android: true,
+        policy: CcPolicy.allow,
+        authState: 0,
+        mask: CcPerm.read | CcPerm.deleteRename,
+        token: 0,
+        granted: true,
+      );
+}
+
 void main() {
+  testWidgets('新安装默认使用 Apple 风格，制作页显示原生控件', (tester) async {
+    final prefs = await _boot(tester);
+    expect(prefs.style, ThemeStyle.apple);
+    await tester.tap(find.text('字体制作'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoButton), findsWidgets);
+    expect(find.byType(CupertinoTextField), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('文件菜单可重命名，删除需二次确认', (tester) async {
+    final session = _FileSession();
+    addTearDown(session.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 700);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: ApplePalette.theme(Brightness.dark),
+      home: Scaffold(
+        body: SessionScope(session: session, child: const FilesScreen()),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('index.txt'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(CupertinoButton, '重命名'), findsOneWidget);
+    await tester.tap(find.text('重命名'));
+    await tester.pumpAndSettle();
+    final field = find.byType(CupertinoTextField);
+    await tester.enterText(field, 'log.txt');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('log.txt'), findsOneWidget);
+    expect(session.engine.changes,
+        ['/data/chaos/index.txt → /data/chaos/log.txt']);
+
+    for (final cancel in [true, false]) {
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AppAlert);
+      expect(dialog, findsOneWidget);
+      final confirm = find.descendant(
+        of: dialog,
+        matching: find.widgetWithText(AppButton, '删除'),
+      );
+      expect(
+          tester.widget<AppButton>(confirm).style, AppButtonStyle.destructive);
+      await tester.tap(cancel ? find.text('取消').last : confirm);
+      await tester.pumpAndSettle();
+      expect(find.text('log.txt'), cancel ? findsOneWidget : findsNothing);
+    }
+    expect(session.engine.changes.last, '/data/chaos/log.txt');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('原色场设置迁入 Apple 风格，并可在设置中切换', (tester) async {
     final prefs = await _boot(tester, style: 'md3');
     expect(prefs.style, ThemeStyle.apple);
@@ -48,8 +153,7 @@ void main() {
     await tester.tap(_appTab('设置'));
     await tester.pumpAndSettle();
     expect(find.byType(CupertinoSwitch), findsWidgets);
-    expect(find.byType(CupertinoSlidingSegmentedControl<ThemeStyle>),
-        findsOneWidget);
+    expect(find.byType(Segmented<ThemeStyle>), findsOneWidget);
     await tester.tap(find.text('纸片'));
     await tester.pumpAndSettle();
     expect(prefs.style, ThemeStyle.paper);

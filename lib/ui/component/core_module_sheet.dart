@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import '../../chaos/core_module_delivery.dart';
 import '../../protocol/cc_client.dart';
 import '../theme/apple_palette.dart';
-import '../theme/motion.dart';
+import 'app_controls.dart';
+import 'app_icons.dart';
 import 'feedback_banner.dart';
 import 'resizable_plugin_drawer.dart';
 
@@ -138,22 +139,12 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   Future<void> _forget(CoreModuleArtifact module) async {
     final id = module.id;
     final matchesWatch = _compatibleIds.contains(id);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppConfirmation(
       context: context,
-      animationStyle: dialogAnimationStyle(context),
-      builder: (dialog) => AlertDialog(
-        title: Text('移除「${module.name}」'),
-        content: Text(
-            matchesWatch ? '确认手环部署文件已清理，再移除手机保存的模块包。' : '移除手机保存的模块包。以后可重新导入。'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(dialog).pop(),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.of(dialog).pop(true),
-              child: const Text('移除')),
-        ],
-      ),
+      title: '移除「${module.name}」',
+      message: matchesWatch ? '确认手环部署文件已清理，再移除手机保存的模块包。' : '移除手机保存的模块包。以后可重新导入。',
+      action: '移除',
+      destructive: true,
     );
     if (confirmed != true || !mounted || !widget.canContinue()) return;
     setState(() => _importing = true);
@@ -332,6 +323,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     final enable = _selected.where(_canEnable).toList();
     final disable = _selected.where(_canDisable).toList();
     final theme = Theme.of(context);
+    final apple = ApplePalette.isActive(context);
     return Column(
       children: [
         handle,
@@ -339,7 +331,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+              padding: EdgeInsets.fromLTRB(apple ? 14 : 20, 0, apple ? 14 : 20, 14),
               child: Column(
                 children: [
                   Row(
@@ -353,7 +345,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                           onPressed: _running || _importing || !available
                               ? null
                               : _import,
-                          icon: const Icon(Icons.file_open_outlined),
+                          icon: Icon(apple ? AppIcons.openProject : Icons.file_open_outlined),
                         ),
                       IconButton(
                         tooltip: '刷新模块状态',
@@ -363,14 +355,14 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                                 widget.watchIds.isEmpty
                             ? null
                             : () => _refresh(widget.watchIds.toList()),
-                        icon: const Icon(Icons.refresh),
+                        icon: Icon(apple ? AppIcons.refresh : Icons.refresh),
                       ),
                       IconButton(
                         tooltip: '关闭',
                         onPressed: _running || _importing
                             ? null
                             : () => Navigator.of(context).pop(_summary),
-                        icon: const Icon(Icons.close),
+                        icon: Icon(apple ? AppIcons.closeFilled : Icons.close),
                       ),
                     ],
                   ),
@@ -405,34 +397,36 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                     ),
                   ),
                   if (_running && _currentModule != null)
-                    OutlinedButton(
+                    AppButton(
+                      style: AppButtonStyle.secondary,
                       onPressed:
                           _stop ? null : () => setState(() => _stop = true),
-                      child: Text(_stop ? '当前项结束后停止' : '完成当前项后停止'),
+                      label: Text(_stop ? '当前项结束后停止' : '完成当前项后停止'),
                     )
                   else
                     Wrap(
                       spacing: 8,
                       children: [
-                        FilledButton(
+                        AppButton(
                           onPressed: available &&
                                   !_running &&
                                   !_importing &&
                                   enable.isNotEmpty
                               ? () => _run(enable, enable: true)
                               : null,
-                          child: Text(enable.isEmpty
+                          label: Text(enable.isEmpty
                               ? '启用所选'
                               : '启用 ${enable.length} 项'),
                         ),
-                        OutlinedButton(
+                        AppButton(
+                          style: AppButtonStyle.secondary,
                           onPressed: available &&
                                   !_running &&
                                   !_importing &&
                                   disable.isNotEmpty
                               ? () => _run(disable, enable: false)
                               : null,
-                          child: Text(disable.isEmpty
+                          label: Text(disable.isEmpty
                               ? '停用所选'
                               : '停用 ${disable.length} 项'),
                         ),
@@ -482,21 +476,29 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       return Semantics(
         key: ValueKey(id),
         checked: selected,
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: title,
-          subtitle: Text(description),
-          minVerticalPadding: 12,
-          leading: Icon(
-            selected
-                ? Icons.check_circle_rounded
-                : Icons.radio_button_unchecked,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Material(
             color: selected
-                ? theme.colorScheme.primary
-                : theme.colorScheme.onSurfaceVariant,
+                ? theme.colorScheme.primary.withValues(alpha: 0.12)
+                : theme.colorScheme.surfaceContainerHigh,
+            shape: ApplePalette.insetShape(ApplePalette.sheetRadius, 14),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              title: title,
+              subtitle: Text(description),
+              minVerticalPadding: 10,
+              leading: Icon(
+                selected ? AppIcons.selected : AppIcons.unselected,
+                color: selected
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              trailing: action,
+              onTap: canSelect ? () => select(!selected) : null,
+            ),
           ),
-          trailing: action,
-          onTap: canSelect ? () => select(!selected) : null,
         ),
       );
     }

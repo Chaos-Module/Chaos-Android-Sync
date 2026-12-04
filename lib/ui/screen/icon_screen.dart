@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import '../component/animated_icon_dialog.dart';
 import '../component/app_icons.dart';
+import '../component/app_controls.dart';
 import '../component/feedback_banner.dart';
 import '../component/back_chevron.dart';
 import 'package:file_picker/file_picker.dart';
@@ -608,13 +609,13 @@ class _IconScreenState extends State<IconScreen> {
           icon: const Icon(AppIcons.pickImage),
         ),
       ],
-      bottomBar: FilledButton.icon(
+      bottomBar: AppButton(
         onPressed: _busy || _images.isEmpty ? null : _build,
         icon: _busy
             ? const SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AppActivityIndicator(size: 16),
               )
             : const Icon(AppIcons.build, size: 20),
         label: Text(_busy ? '处理中…' : '生成图标（${_filled} 个）'),
@@ -654,7 +655,7 @@ class _IconScreenState extends State<IconScreen> {
         PaperCard(
           child: Column(
             children: <Widget>[
-              TextField(
+              AppTextField(
                 controller: _short,
                 decoration: InputDecoration(
                   labelText: '短名',
@@ -668,13 +669,13 @@ class _IconScreenState extends State<IconScreen> {
                 onChanged: _onShortChanged,
               ),
               const SizedBox(height: 12),
-              TextField(
+              AppTextField(
                 controller: _packName,
                 decoration: const InputDecoration(labelText: '兼容包名', helperText: '兼容 .bin 在表盘列表里的名字'),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
-              TextField(
+              AppTextField(
                 controller: _title,
                 decoration: InputDecoration(
                   labelText: '包标题',
@@ -833,7 +834,7 @@ class _IconScreenState extends State<IconScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                FilledButton.icon(
+                AppButton(
                   onPressed: _busy || syncReason != null ? null : _syncBeauty,
                   icon: const Icon(AppIcons.linked, size: 20),
                   label: const Text('同步图标到手环'),
@@ -843,7 +844,7 @@ class _IconScreenState extends State<IconScreen> {
                   Text(syncReason, style: theme.textTheme.bodySmall?.copyWith(color: tone.muted)),
                 ],
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
+                AppButton(style: AppButtonStyle.secondary,
                   onPressed: _busy ? null : _exportBeauty,
                   icon: const Icon(AppIcons.saveProject, size: 20),
                   label: const Text('导出图标包 .${BeautyPack.extension}'),

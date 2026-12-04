@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 /// 数值逐个对照 Kotlin 版 ui/theme/PaperPalette.kt, 不要凭感觉调 —— 手环上的
 /// 预览块与 App 里的配色是同一套观感, 改这里也要改 preview 的常量。
 abstract final class PaperPalette {
+  static const fontFamily = 'MiSans';
   static const Color page = Color(0xFFF1F1F1);
   static const Color card = Color(0xFFFCFBF9);
   static const Color blue = Color(0xFF4890CC);
@@ -48,7 +49,7 @@ abstract final class PaperPalette {
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
       canvasColor: scheme.surface,
-      fontFamily: 'MiSans',
+      fontFamily: fontFamily,
       splashFactory: InkSparkle.splashFactory,
       visualDensity: VisualDensity.standard,
       textTheme: _textTheme(scheme),

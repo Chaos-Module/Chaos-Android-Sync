@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
 
 import '../theme/apple_palette.dart';
@@ -39,45 +38,83 @@ class Segmented<T extends Object> extends StatelessWidget {
     final thumb = apple && theme.brightness == Brightness.dark
         ? Color.lerp(tone.capsule, tone.onField, 0.15)!
         : tone.card;
-    if (apple && motion && keys.length > 1) {
-      return SizedBox(
-        width: double.infinity,
-        child: CupertinoSlidingSegmentedControl<T>(
-          groupValue: items.containsKey(value) ? value : null,
-          backgroundColor: tone.capsule,
-          thumbColor: thumb,
+    final int raw = keys.indexOf(value);
+    final int index = raw < 0 ? 0 : raw;
+    if (apple && keys.isNotEmpty) {
+      final position =
+          keys.length == 1 ? 0.0 : 2 * index / (keys.length - 1) - 1;
+      return Material(
+        color: tone.capsule,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
           padding: const EdgeInsets.all(3),
-          onValueChanged: (selected) {
-            if (selected != null) onChanged(selected);
-          },
-          children: {
-            for (final item in items.entries)
-              item.key: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 38),
-                child: Center(
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                    child: Text(
-                      item.value,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelLarge
-                          ?.copyWith(color: tone.onField),
+          child: Stack(
+            children: [
+              if (raw >= 0)
+                Positioned.fill(
+                  child: AnimatedAlign(
+                    alignment: AlignmentDirectional(position, 0),
+                    duration: motion
+                        ? const Duration(milliseconds: 250)
+                        : Duration.zero,
+                    curve: Curves.easeOutCubic,
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / keys.length,
+                      heightFactor: 1,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: thumb,
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              Row(
+                children: [
+                  for (final item in items.entries)
+                    Expanded(
+                      child: Semantics(
+                        selected: item.key == value,
+                        button: true,
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: () => onChanged(item.key),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 40),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 8),
+                              child: Center(
+                                child: Text(
+                                  item.value,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: tone.onField,
+                                    fontWeight: item.key == value
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-          },
+            ],
+          ),
         ),
       );
     }
-    final int raw = keys.indexOf(value);
-    final int index = raw < 0 ? 0 : raw;
     return Container(
-      height: apple && height < 44 ? 44 : height,
+      height: height,
       padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
-        color: apple ? tone.capsule : tone.field,
+        color: tone.field,
         borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
       ),
       child: LayoutBuilder(

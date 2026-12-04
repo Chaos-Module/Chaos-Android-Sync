@@ -6,7 +6,9 @@ import '../../project/chaos_project.dart';
 import '../../project/project_actions.dart';
 import '../../project/project_store.dart';
 import '../chaos_app.dart';
+import '../component/app_controls.dart';
 import '../component/app_icons.dart';
+import '../component/feedback_banner.dart';
 import '../component/layout.dart';
 import '../component/maker_route.dart';
 import '../component/maker_scaffold.dart';
@@ -38,6 +40,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   static const int _cardCount = 6;
   bool _openingPack = false;
+  ActionFeedback? _notice;
 
   late final AnimationController _c = AnimationController(
     vsync: this,
@@ -182,6 +185,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       pair(fontCard, iconCard),
       const SizedBox(height: 12),
       smallRow,
+      if (_notice case final notice?) ...[
+        const SizedBox(height: 12),
+        FeedbackBanner(notice),
+      ],
       const SizedBox(height: 12),
       packCard,
       const SizedBox(height: 12),
@@ -235,9 +242,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       if (!context.mounted || selected == null) return;
       _push(context, '美化包', BeautyPackScreen(pack: selected.pack, fileName: selected.name), TonePalette.home);
     } catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(BeautySync.readableError(error))));
-      }
+      _showFeedback(ActionFeedback.error(BeautySync.readableError(error)));
     } finally {
       _openingPack = false;
     }
@@ -246,74 +251,57 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   /// 打开工程: 认 .chaosproj 和旧版 .bin 投递表盘。
   Future<void> _open(BuildContext context) async {
     final ProjectStore store = ProjectScope.read(context);
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     try {
       final (ChaosProject, bool, String)? picked = await ProjectActions.pick();
-      if (picked == null) return;
+      if (picked == null || !mounted) return;
       final (ChaosProject project, bool isProject, String name) = picked;
       store.apply(project, file: name);
-      messenger.showSnackBar(
-        SnackBar(content: Text((isProject ? '已打开工程 ' : '已从投递包反推工程 ') + name)),
-      );
+      _showFeedback(ActionFeedback.success('${isProject ? '已打开工程' : '已从投递包导入工程'}「$name」'));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('导入失败: ' + e.toString())));
+      _showFeedback(ActionFeedback.error('导入失败。$e'));
     }
   }
 
   /// 保存工程: 至少要有一个包才有意义。
   Future<void> _save(BuildContext context) async {
     final ProjectStore store = ProjectScope.read(context);
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final ChaosProject? project = store.snapshot();
     if (project == null) {
-      messenger.showSnackBar(const SnackBar(content: Text('请先选择图标或字体')));
+      _showFeedback(const ActionFeedback.info('请先选择图标或字体'));
       return;
     }
     try {
       final String? path = await ProjectActions.save(project);
       if (path == null) return;
-      messenger.showSnackBar(SnackBar(content: Text('已保存到 ' + path)));
+      _showFeedback(ActionFeedback.success('已保存到 $path'));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('保存失败: ' + e.toString())));
+      _showFeedback(ActionFeedback.error('保存失败。$e'));
     }
+  }
+
+  void _showFeedback(ActionFeedback feedback) {
+    if (mounted) setState(() => _notice = feedback);
   }
 
   void _about(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       sheetAnimationStyle: sheetAnimationStyle(context),
       backgroundColor: Colors.transparent,
       builder: (context) {
         final PageTone tone = ToneScope.of(context);
         final ThemeData theme = Theme.of(context);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: PaperCard(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Chaos 同步器', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 4),
-                Text(
-                  '版本 2.0.0',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted),
-                ),
-                const SizedBox(height: 14),
-                Text('小米手环 10 Pro / 9 Pro', style: theme.textTheme.bodySmall),
-                Text('固件 3.101.043 · 3.1.187', style: theme.textTheme.bodySmall),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('知道了'),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        return AppInfoSheet(
+          title: 'Chaos 同步器',
+          closeLabel: '知道了',
+          children: [
+            Text('版本 2.0.0', style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted)),
+            const SizedBox(height: 14),
+            const SettingRow(title: '兼容手环', subtitle: '小米手环 10 Pro / 9 Pro'),
+            const Divider(height: 1),
+            const SettingRow(title: '固件', subtitle: '3.101.043 · 3.1.187'),
+          ],
         );
       },
     );

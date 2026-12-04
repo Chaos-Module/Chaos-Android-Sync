@@ -10,11 +10,13 @@ import '../../protocol/ops.dart';
 import '../../chaos/session.dart';
 import '../../chaos/session_scope.dart';
 import '../component/app_icons.dart';
+import '../component/app_controls.dart';
 import '../component/back_chevron.dart';
 import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
+import '../theme/apple_palette.dart';
 
 /// 真终端界面: 一段滚动的输出 + 一行命令输入。
 ///
@@ -252,6 +254,8 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final tone = ToneScope.of(context);
     final theme = Theme.of(context);
+    final apple = ApplePalette.isActive(context);
+    final terminalBackground = apple ? const Color(0xFF151518) : const Color(0xFF16150F);
     final status = _status;
     final running = status?.running ?? false;
     final phase = status == null
@@ -277,9 +281,10 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
           icon: const Icon(AppIcons.clear),
         ),
         if (!running)
-          TextButton(
+          AppButton(
+            style: AppButtonStyle.plain,
             onPressed: _busy ? null : _open,
-            child: Text(status == null ? '打开会话' : '重新打开'),
+            label: Text(status == null ? '打开会话' : '重新打开'),
           ),
         if (running)
           IconButton(
@@ -321,12 +326,12 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           constraints: const BoxConstraints(minHeight: 240),
           decoration: BoxDecoration(
-            color: const Color(0xFF16150F),
-            borderRadius: BorderRadius.circular(PaperPalette.shapeMd),
+            color: terminalBackground,
+            borderRadius: BorderRadius.circular(apple ? 20 : PaperPalette.shapeMd),
           ),
           child: SingleChildScrollView(
             controller: _scroll,
-            child: _TerminalView(screen: _screen),
+            child: _TerminalView(screen: _screen, background: terminalBackground),
           ),
         ),
       ],
@@ -348,7 +353,7 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
           Text(r'$', style: TextStyle(fontFamily: 'monospace', fontSize: 14, color: tone.muted)),
           const SizedBox(width: 8),
           Expanded(
-            child: TextField(
+            child: AppTextField(
               controller: _input,
               focusNode: _focus,
               enabled: running,
@@ -387,9 +392,10 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
 /// 把字符网格画成一行行 Text。相邻同样式的格子合并成一个 span,
 /// 一条 96 列的行通常只剩几段, 重绘成本远低于一格一个 Widget。
 class _TerminalView extends StatelessWidget {
-  const _TerminalView({required this.screen});
+  const _TerminalView({required this.screen, required this.background});
 
   final AnsiTerminal screen;
+  final Color background;
 
   static const Color _defaultFg = Color(0xFFE8E6DA);
 
@@ -428,7 +434,7 @@ class _TerminalView extends StatelessWidget {
     );
   }
 
-  static List<InlineSpan> _spans(List<AnsiCell> line) {
+  List<InlineSpan> _spans(List<AnsiCell> line) {
     final spans = <InlineSpan>[];
     final buf = StringBuffer();
     AnsiStyle? current;
@@ -440,7 +446,7 @@ class _TerminalView extends StatelessWidget {
       Color? bg = style.bg == null ? null : Color(0xFF000000 | style.bg!);
       if (style.reverse) {
         final Color text = fg ?? _defaultFg;
-        final Color back = bg ?? const Color(0xFF16150F);
+        final Color back = bg ?? background;
         fg = back;
         bg = text;
       }

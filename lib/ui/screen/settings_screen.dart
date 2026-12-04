@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoSlider;
 import 'package:flutter/material.dart';
 
 import '../../font/charset.dart';
@@ -6,6 +7,7 @@ import '../component/segmented.dart';
 import '../component/paper_card.dart';
 import '../prefs.dart';
 import '../theme/paper_palette.dart';
+import '../theme/apple_palette.dart';
 import '../theme/tone.dart';
 
 /// 设置页: 外观 / 制作默认值 / 关于。
@@ -231,7 +233,19 @@ class _GlassSlider extends StatelessWidget {
             Text(value.toString(), style: TextStyle(fontSize: 12, color: tone.muted)),
           ],
         ),
-        Slider(
+        if (ApplePalette.isActive(context))
+          Semantics(
+            label: label,
+            child: SizedBox(
+              width: double.infinity,
+              child: CupertinoSlider(
+                value: value.toDouble(), min: 0, max: 100, divisions: 20,
+                activeColor: tone.accent,
+                onChanged: (v) => onChanged(v.round()),
+              ),
+            ),
+          )
+        else Slider(
           value: value.toDouble(),
           min: 0,
           max: 100,

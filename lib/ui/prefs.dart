@@ -60,7 +60,7 @@ class UiPrefs extends ChangeNotifier {
   static const String _kNormalize = 'normalize';
 
   Appearance _appearance = Appearance.system;
-  ThemeStyle _style = ThemeStyle.paper;
+  ThemeStyle _style = ThemeStyle.apple;
   bool _navLabels = true;
   bool _navGlass = false;
   bool _appleNavGlass = true;
@@ -97,8 +97,8 @@ class UiPrefs extends ChangeNotifier {
       orElse: () => Appearance.system,
     );
     _style = switch (sp.getString(_kStyle)) {
-      'apple' || 'md3' => ThemeStyle.apple,
-      _ => ThemeStyle.paper,
+      'paper' => ThemeStyle.paper,
+      _ => ThemeStyle.apple,
     };
     _navLabels = sp.getBool(_kNavLabels) ?? true;
     _navGlass = sp.getBool(_kNavGlass) ?? false;

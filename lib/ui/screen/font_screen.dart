@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../component/app_icons.dart';
+import '../component/app_controls.dart';
 import '../component/feedback_banner.dart';
 import '../component/back_chevron.dart';
 import 'package:file_picker/file_picker.dart';
@@ -461,14 +462,10 @@ class _FontScreenState extends State<FontScreen> {
       subtitle: '选字库、字集档，预览后同步或导出',
       leading: BackChevron(onTap: widget.onClose),
       navReserve: false,
-      bottomBar: FilledButton.icon(
+      bottomBar: AppButton(
         onPressed: _canBuild ? _build : null,
         icon: _busy
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
+            ? const AppActivityIndicator()
             : const Icon(AppIcons.build, size: 20),
         label: Text(_busy ? '处理中…' : (_made == null ? '生成字体' : '重新生成')),
       ),
@@ -543,7 +540,7 @@ class _FontScreenState extends State<FontScreen> {
         PaperCard(
           child: Column(
             children: <Widget>[
-              TextField(
+              AppTextField(
                 controller: _label,
                 decoration: InputDecoration(
                   labelText: '短名',
@@ -558,7 +555,7 @@ class _FontScreenState extends State<FontScreen> {
                 },
               ),
               const SizedBox(height: 12),
-              TextField(
+              AppTextField(
                 controller: _packName,
                 decoration: const InputDecoration(
                   labelText: '兼容包名',
@@ -567,7 +564,7 @@ class _FontScreenState extends State<FontScreen> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
-              TextField(
+              AppTextField(
                 controller: _title,
                 decoration: InputDecoration(
                   labelText: '兼容包标题',
@@ -712,7 +709,7 @@ class _FontScreenState extends State<FontScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                FilledButton.icon(
+                AppButton(
                   onPressed: _busy || syncReason != null ? null : _syncBeauty,
                   icon: const Icon(AppIcons.linked, size: 20),
                   label: const Text('同步字体到手环'),
@@ -722,7 +719,7 @@ class _FontScreenState extends State<FontScreen> {
                   Text(syncReason, style: theme.textTheme.bodySmall?.copyWith(color: tone.muted)),
                 ],
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
+                AppButton(style: AppButtonStyle.secondary,
                   onPressed: _busy ? null : _exportBeauty,
                   icon: const Icon(AppIcons.saveProject, size: 20),
                   label: const Text('导出字体包 .${BeautyPack.extension}'),

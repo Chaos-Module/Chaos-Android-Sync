@@ -5,19 +5,22 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Animation;
 
 import '../../icon/dgf1.dart';
+import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
+import 'app_controls.dart';
 import 'app_icons.dart';
-import 'paper_card.dart';
 
 /// 动态图标预览。
 ///
 /// 格子上的缩略图只能看到封面, 想确认这段动画到底怎么动、有多长, 得按真实
 /// 每帧时长放一遍。播放节奏跟着设备的定时器走, 导出仍按帧表里的原始时长。
-Future<void> showAnimatedIconDialog(BuildContext context, {required Uint8List bytes}) {
+Future<void> showAnimatedIconDialog(BuildContext context,
+    {required Uint8List bytes}) {
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     sheetAnimationStyle: sheetAnimationStyle(context),
     backgroundColor: Colors.transparent,
     builder: (BuildContext ctx) => _AnimatedIconSheet(bytes: bytes),
@@ -120,7 +123,8 @@ class _AnimatedIconSheetState extends State<_AnimatedIconSheet> {
     final Uint8List rgba = _rgba(a.pixels(index));
     ui.Image? made;
     try {
-      final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
+      final ui.ImmutableBuffer buffer =
+          await ui.ImmutableBuffer.fromUint8List(rgba);
       final ui.ImageDescriptor descriptor = ui.ImageDescriptor.raw(
         buffer,
         width: Dgf1.side,
@@ -164,82 +168,74 @@ class _AnimatedIconSheetState extends State<_AnimatedIconSheet> {
     final PageTone tone = ToneScope.of(context);
     final ThemeData theme = Theme.of(context);
     final Animation? a = _animation;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: PaperCard(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('动态图标预览', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 14),
-            if (a == null)
-              Text(_failure ?? '这个动画读不出来', style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted))
-            else ...<Widget>[
-              Center(
-                child: Container(
-                  width: 192,
-                  height: 192,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(PaperPalette.shapeMd),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: _image == null
-                      ? const SizedBox.expand()
-                      : RawImage(
-                          image: _image,
-                          width: 192,
-                          height: 192,
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.none,
-                        ),
-                ),
+    return AppInfoSheet(
+      title: '动态图标预览',
+      children: <Widget>[
+        if (a == null)
+          Text(_failure ?? '这个动画读不出来',
+              style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted))
+        else ...<Widget>[
+          Center(
+            child: Container(
+              width: 192,
+              height: 192,
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                shape: ApplePalette.isActive(context)
+                    ? ApplePalette.insetShape(ApplePalette.sheetRadius, 20)
+                    : const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.all(
+                            Radius.circular(PaperPalette.shapeMd)),
+                      ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                _summary(a),
-                style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted),
+              clipBehavior: Clip.antiAlias,
+              child: _image == null
+                  ? const SizedBox.expand()
+                  : RawImage(
+                      image: _image,
+                      width: 192,
+                      height: 192,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.none,
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _summary(a),
+            style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 4,
+            children: <Widget>[
+              AppButton(
+                style: AppButtonStyle.plain,
+                onPressed: _toggle,
+                icon: Icon(_playing ? AppIcons.pause : AppIcons.play, size: 18),
+                label: Text(_playing ? '暂停' : '播放'),
               ),
-              const SizedBox(height: 6),
-              Row(
-                children: <Widget>[
-                  TextButton.icon(
-                    onPressed: _toggle,
-                    icon: Icon(_playing ? AppIcons.pause : AppIcons.play, size: 18),
-                    label: Text(_playing ? '暂停' : '播放'),
-                  ),
-                  const SizedBox(width: 4),
-                  TextButton.icon(
-                    onPressed: _replay,
-                    icon: const Icon(AppIcons.refresh, size: 18),
-                    label: const Text('重播'),
-                  ),
-                ],
-              ),
-              Text(
-                '预览节奏受刷新率影响; 导出保留每帧时长。',
-                style: theme.textTheme.bodySmall?.copyWith(color: tone.muted),
+              AppButton(
+                style: AppButtonStyle.plain,
+                onPressed: _replay,
+                icon: const Icon(AppIcons.refresh, size: 18),
+                label: const Text('重播'),
               ),
             ],
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('关闭'),
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+          Text(
+            '预览节奏受刷新率影响，导出保留每帧时长。',
+            style: theme.textTheme.bodySmall?.copyWith(color: tone.muted),
+          ),
+        ],
+      ],
     );
   }
 
   static String _summary(Animation a) {
     final String seconds = (a.durationMs / 1000).toStringAsFixed(2);
-    final String loops = a.plays == 0 ? '无限循环' : '播放 ' + a.plays.toString() + ' 轮';
+    final String loops =
+        a.plays == 0 ? '无限循环' : '播放 ' + a.plays.toString() + ' 轮';
     return a.frames.length.toString() + ' 帧 · ' + seconds + ' 秒/轮 · ' + loops;
   }
 }
