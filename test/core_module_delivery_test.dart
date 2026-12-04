@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:chaos_bandpack/chaos/core_module_delivery.dart';
 import 'package:chaos_bandpack/chaos/file_engine.dart';
+import 'package:chaos_bandpack/pack/official_core_modules.dart';
 import 'package:chaos_bandpack/protocol/cc_client.dart';
 import 'package:chaos_bandpack/protocol/frame_link.dart';
 import 'package:crypto/crypto.dart';
@@ -24,6 +25,7 @@ String buildReport({String inboxPath = inbox}) => jsonEncode({
         'ap_sha256': 'a' * 64,
         'request': request,
         'result': result,
+        'catalog': '/data/chaos/p2.catalog',
         'modules': [
           {
             'id': 'file_management',
@@ -51,6 +53,7 @@ Future<({FakeDevice device, CoreModuleDelivery delivery})> connect() async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final module = CoreModuleCatalog.fromBuildReport(buildReport())
       .modules['file_management']!;
 
@@ -60,6 +63,30 @@ void main() {
           buildReport(inboxPath: '/data/notes')),
       throwsFormatException,
     );
+  });
+
+  test('bundled assets contain the approved file-management image', () async {
+    final bundled = await OfficialCoreModules.load();
+    expect(bundled.modules.keys, ['file_management']);
+    final artifact = bundled.modules['file_management']!;
+    final bytes = await OfficialCoreModules.readImage(artifact);
+    expect(bytes.length, artifact.size);
+    expect(sha256.convert(bytes).toString(), artifact.digest);
+  });
+
+  test('reads the device catalog without publishing an operation', () async {
+    final (device: device, delivery: delivery) = await connect();
+    final catalog = CoreModuleCatalog.fromBuildReport(buildReport());
+    expect(await delivery.matchingModules(catalog), isEmpty);
+    const path = '/data/chaos/p2.catalog';
+    final header = 'chaos-core 1 p67-3.101.043 ${catalog.apSha256}\n';
+    device.files[path] = Uint8List.fromList(
+        ascii.encode('${header}file_management ${'b' * 64}\n'));
+    expect(await delivery.matchingModules(catalog), isEmpty);
+    device.files[path] = Uint8List.fromList(
+        ascii.encode('${header}file_management ${module.digest}\n'));
+    expect(await delivery.matchingModules(catalog), {'file_management'});
+    expect(device.files.containsKey(request), isFalse);
   });
 
   test('checks Core status, sends bytes, stops, and uploads again', () async {

@@ -1,0 +1,21 @@
+{
+  "target_id": "p67-3.101.043",
+  "p2_probe": {
+    "protocol": 1,
+    "ap_sha256": "519307675665e4866d722a8119a98589c397b614ac3294cb87bfc86de45756ec",
+    "catalog": "/data/chaos/p2.catalog",
+    "request": "/data/chaos/p2.request",
+    "result": "/data/chaos/p2.result",
+    "modules": [
+      {
+        "id": "file_management",
+        "artifact": "p2-file_management.ko",
+        "inbox": "/data/chaos/p2-file_management.ko.incoming",
+        "size_bytes": 12120,
+        "sha256": "a42ea22d84af231cd3da43320e8b4d1f259f3a055251b8f040bb9bff55342644",
+        "sdk_abi": 2,
+        "source_commit": "6e28a1412923ab0036e12788d02f262657dab800"
+      }
+    ]
+  }
+}

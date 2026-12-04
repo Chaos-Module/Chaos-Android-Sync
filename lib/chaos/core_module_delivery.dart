@@ -11,23 +11,26 @@ import 'file_engine.dart';
 
 const _requestPath = '/data/chaos/p2.request';
 const _resultPath = '/data/chaos/p2.result';
+const _catalogPath = '/data/chaos/p2.catalog';
+const _target = 'p67-3.101.043';
 final _moduleId = RegExp(r'^[a-z][a-z0-9_]{0,30}$');
 final _sha256 = RegExp(r'^[0-9a-f]{64}$');
 
 /// Catalog of the exact images approved by one experimental Core build.
 class CoreModuleCatalog {
-  const CoreModuleCatalog._(this.modules);
+  const CoreModuleCatalog._(this.apSha256, this.modules);
 
   factory CoreModuleCatalog.fromBuildReport(String text) {
     final report = jsonDecode(text);
     if (report
         case {
-          'target_id': 'p67-3.101.043',
+          'target_id': _target,
           'p2_probe': {
             'protocol': 1,
             'ap_sha256': final String ap,
             'request': _requestPath,
             'result': _resultPath,
+            'catalog': _catalogPath,
             'modules': final List<Object?> modules,
           },
         } when _sha256.hasMatch(ap) && modules.isNotEmpty) {
@@ -53,11 +56,12 @@ class CoreModuleCatalog {
           throw const FormatException('Core 模块清单无效。');
         }
       }
-      return CoreModuleCatalog._(Map.unmodifiable(entries));
+      return CoreModuleCatalog._(ap, Map.unmodifiable(entries));
     }
     throw const FormatException('需要适用于手环 10 Pro 的 Core 实验构建报告。');
   }
 
+  final String apSha256;
   final Map<String, CoreModuleArtifact> modules;
 }
 
@@ -115,6 +119,34 @@ class CoreModuleDelivery {
   final FileEngine _engine;
   bool _busy = false;
 
+  Future<Set<String>> matchingModules(CoreModuleCatalog catalog) =>
+      _exclusive(() async {
+        final Uint8List bytes;
+        try {
+          bytes = await _engine.readFile(_catalogPath, limit: 4096);
+        } on CcException catch (e) {
+          if (e.status == CcStatus.notFound) return <String>{};
+          rethrow;
+        }
+        final lines = ascii.decode(bytes, allowInvalid: true).split('\n');
+        if (lines.first != 'chaos-core 1 $_target ${catalog.apSha256}' ||
+            lines.last.isNotEmpty) {
+          return <String>{};
+        }
+        final matched = <String>{};
+        final seen = <String>{};
+        for (final line in lines.skip(1).take(lines.length - 2)) {
+          final fields = line.split(' ');
+          if (fields.length != 2 ||
+              !_moduleId.hasMatch(fields[0]) ||
+              !_sha256.hasMatch(fields[1]) ||
+              !seen.add(fields[0])) return <String>{};
+          if (catalog.modules[fields[0]]?.digest == fields[1])
+            matched.add(fields[0]);
+        }
+        return matched;
+      });
+
   Future<CoreModuleReply> status(
     CoreModuleArtifact module, {
     Duration timeout = const Duration(seconds: 8),
@@ -148,8 +180,7 @@ class CoreModuleDelivery {
         return _request('enable', module.id, timeout);
       });
 
-  Future<CoreModuleReply> _exclusive(
-      Future<CoreModuleReply> Function() run) async {
+  Future<T> _exclusive<T>(Future<T> Function() run) async {
     if (_busy) throw StateError('请等待当前 Core 模块操作完成。');
     _busy = true;
     try {

@@ -40,6 +40,7 @@ flutter:
     - assets/fonts/
     - assets/brand/
     - assets/official_plugins/
+    - assets/core_modules/
   fonts:
     # 界面字族用设备侧的 MiSans(与手环上看到的字形一致), 同时给预览块
     # 光栅化用 —— 预览里的中文必须和包里的字体观感对得上。
