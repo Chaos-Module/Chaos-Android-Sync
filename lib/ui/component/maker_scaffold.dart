@@ -1,17 +1,12 @@
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-
 import 'package:flutter/material.dart';
 
-import '../prefs.dart';
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
-import 'glass_surface.dart';
 import 'layout.dart';
-import 'nav_capsule.dart';
 import 'paper_card.dart';
 
-/// 内页统一骨架: 大标题 + 副标题 + 可滚动内容 + 底部留白(避开导航胶囊)。
+/// 内页统一骨架: 大标题 + 副标题 + 可滚动内容 + 可选操作栏。
 ///
 /// 相邻内容块之间统一留 [gap]。间隔属于骨架的职责: 以前靠每个页面自己在 children
 /// 里插 SizedBox, 漏一处两张卡片就贴在一起, 一页一页看过去很难发现。
@@ -40,8 +35,7 @@ class MakerScaffold extends StatefulWidget {
   final Widget? leading;
   final Widget? bottomBar;
 
-  /// 底栏是否被外壳的导航胶囊占着。底栏四格上是 true, 要给胶囊让出位置;
-  /// 从首页推进来的制作页是一整屏, 没有胶囊, 传 false 把这段留白收掉。
+  /// 一级页的底部系统间距由应用外壳处理。
   final bool navReserve;
 
   /// 相邻内容块之间的留白。卡片贴卡片会显得挤, 也给不出分组的界限。
@@ -53,7 +47,6 @@ class MakerScaffold extends StatefulWidget {
 
 class _MakerScaffoldState extends State<MakerScaffold>
     with SingleTickerProviderStateMixin {
-  late final _glassTitle = GlassLargeTitleController();
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 460),
@@ -67,7 +60,6 @@ class _MakerScaffoldState extends State<MakerScaffold>
 
   @override
   void dispose() {
-    _glassTitle.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -77,44 +69,17 @@ class _MakerScaffoldState extends State<MakerScaffold>
     final PageTone tone = ToneScope.of(context);
     final ThemeData theme = Theme.of(context);
     final bool bar = widget.bottomBar != null;
-    // 有底栏时列表末尾要留够按钮本身的高度, 否则最后一行会永远躲在按钮背后。
-    // 宽屏没有底栏胶囊, 这段留白就白留了 —— 侧栏模式只留正常页脚。
-    final bool rail = Layout.isRail(context);
-    final bool apple = ApplePalette.isActive(context);
-    final prefs = UiPrefsScope.of(context);
-    final double chromeReserve =
-        apple && widget.navReserve && !rail && prefs.navGlass
-            ? NavCapsule.heightOf(context, prefs.navLabels) +
-                NavCapsule.bottomInset(context) +
-                18
-            : 0;
-    final double tail = bar
-        ? (widget.navReserve ? 150 : 96)
-        : (widget.navReserve
-            ? (rail ? 40 : (chromeReserve > 120 ? chromeReserve : 120))
-            : 32);
+    final studio = StudioPalette.isActive(context);
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final double barPad = widget.navReserve && !rail
-        ? 104
-        : 20 + MediaQuery.paddingOf(context).bottom;
-    final footer = bar ? _footer(tone, barPad) : null;
-
-    if (apple) {
-      return Padding(
-        padding: EdgeInsets.only(bottom: keyboardInset),
-        child: Column(
-          children: [
-            Expanded(child: _center(_applePage(tone, theme, tail))),
-            if (footer != null) footer,
-          ],
-        ),
-      );
-    }
+    final double bottomInset = widget.navReserve || keyboardInset > 0
+        ? 0
+        : MediaQuery.paddingOf(context).bottom;
+    final footer = bar ? _footer(tone, 16 + bottomInset) : null;
 
     final Widget content = AnimatedBuilder(
       animation: _c,
       builder: (context, child) {
-        if (!animationsEnabled(context)) return child!;
+        if (studio || !animationsEnabled(context)) return child!;
         final double t = Curves.easeOutCubic.transform(_c.value);
         return Opacity(
           opacity: t,
@@ -126,7 +91,8 @@ class _MakerScaffoldState extends State<MakerScaffold>
         children: <Widget>[
           _center(
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 16, 6),
+              padding: EdgeInsets.fromLTRB(Layout.gutter, studio ? 26 : 18,
+                  Layout.gutter, studio ? 12 : 6),
               child: Row(
                 children: <Widget>[
                   if (widget.leading != null) ...<Widget>[
@@ -137,10 +103,15 @@ class _MakerScaffoldState extends State<MakerScaffold>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          widget.title,
-                          style: theme.textTheme.headlineSmall
-                              ?.copyWith(color: tone.onField),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            widget.title,
+                            style: (studio && widget.leading == null
+                                    ? theme.textTheme.headlineLarge
+                                    : theme.textTheme.headlineSmall)
+                                ?.copyWith(color: tone.onField),
+                          ),
                         ),
                         if (widget.subtitle != null) ...<Widget>[
                           const SizedBox(height: 4),
@@ -161,8 +132,8 @@ class _MakerScaffoldState extends State<MakerScaffold>
           Expanded(
             child: _center(
               ListView(
-                padding:
-                    EdgeInsets.fromLTRB(Layout.gutter, 10, Layout.gutter, tail),
+                padding: EdgeInsets.fromLTRB(Layout.gutter, 8, Layout.gutter,
+                    24 + (bar ? 0 : bottomInset)),
                 children: _spaced(widget.children),
               ),
             ),
@@ -176,68 +147,6 @@ class _MakerScaffoldState extends State<MakerScaffold>
     return Padding(
       padding: EdgeInsets.only(bottom: keyboardInset),
       child: content,
-    );
-  }
-
-  Widget _applePage(PageTone tone, ThemeData theme, double tail) {
-    final toolbarHeight = 52.0 +
-        (MediaQuery.textScalerOf(context).scale(20) - 20).clamp(0.0, 20.0);
-    return GlassScaffold(
-      appBarHeight: toolbarHeight,
-      extendBody: false,
-      topEdgeFade: false,
-      bottomEdgeFade: false,
-      backgroundColor: tone.field,
-      appBar: GlassAppBar(
-        toolbarHeight: toolbarHeight,
-        padding: const EdgeInsets.symmetric(horizontal: Layout.gutter),
-        title: Text(
-          widget.title,
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
-          style: theme.textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        leading: widget.leading,
-        actions: widget.actions.isEmpty
-            ? null
-            : [
-                GlassSurface(
-                  shape: const StadiumBorder(),
-                  child: Row(
-                      mainAxisSize: MainAxisSize.min, children: widget.actions),
-                ),
-              ],
-        largeTitleController: _glassTitle,
-      ),
-      body: CustomScrollView(
-        key: PageStorageKey(widget.title),
-        controller: _glassTitle.scrollController,
-        slivers: [
-          GlassLargeTitle(
-            text: widget.title,
-            controller: _glassTitle,
-            color: tone.onField,
-            padding: const EdgeInsetsDirectional.fromSTEB(
-                Layout.gutter, 0, Layout.gutter, 6),
-          ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(Layout.gutter, 4, Layout.gutter, tail),
-            sliver: SliverList.list(
-              children: [
-                if (widget.subtitle case final subtitle?)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(subtitle,
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: tone.muted)),
-                  ),
-                ..._spaced(widget.children),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -284,27 +193,4 @@ List<Widget> _spaced(List<Widget> children) {
     out.add(child);
   }
   return out;
-}
-
-/// 首页用的逐块入场: 包一层 [EnterLayer], 由外部的 controller 驱动。
-class StaggerIn extends StatelessWidget {
-  const StaggerIn(
-      {required this.controller,
-      required this.index,
-      required this.child,
-      this.count = 6,
-      super.key});
-
-  final AnimationController controller;
-  final int index;
-  final int count;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!animationsEnabled(context) || ApplePalette.isActive(context))
-      return child;
-    final EnterStep step = EnterStep(controller, count: count);
-    return EnterLayer(t: step.of(index), child: child);
-  }
 }

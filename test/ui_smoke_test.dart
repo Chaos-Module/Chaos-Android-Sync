@@ -1,5 +1,5 @@
 import 'package:chaos_bandpack/ui/chaos_app.dart';
-import 'package:chaos_bandpack/ui/component/nav_capsule.dart';
+import 'package:chaos_bandpack/ui/component/sync_navigation.dart';
 import 'package:chaos_bandpack/ui/component/nav_rail.dart';
 import 'package:chaos_bandpack/ui/prefs.dart';
 import 'package:chaos_bandpack/ui/theme/paper_palette.dart';
@@ -18,7 +18,7 @@ void main() {
     addTearDown(tester.view.reset);
     final prefs = UiPrefs.instance
       ..setStyle(ThemeStyle.paper)
-      ..setNavGlass(false);
+;
     await tester.pumpWidget(
       // 生产里 UiPrefsScope 在 MaterialApp 外面; 测试也得包上, 否则改偏好
       // 不会触发重建, 侧栏收起这类交互就测不出来。
@@ -89,7 +89,7 @@ void main() {
     await tester.tap(find.text('商店').last);
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('资源商店'), findsOneWidget);
-    expect(find.text('这里还是空的。'), findsOneWidget);
+    expect(find.text('暂无资源'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -98,8 +98,7 @@ void main() {
 
     // 侧栏出现, 底栏胶囊消失。
     expect(find.byType(NavRail), findsOneWidget);
-    expect(find.byType(PaperNavCapsule), findsNothing);
-    expect(find.byType(NavCapsule), findsNothing);
+    expect(find.byType(SyncNavigation), findsNothing);
 
     // 两张制作卡同排: 标题的纵向位置一致。
     final Offset font = tester.getTopLeft(find.text('字体制作'));

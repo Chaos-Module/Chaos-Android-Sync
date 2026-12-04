@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
 import 'app_icons.dart';
 import 'layout.dart';
-import 'nav_capsule.dart';
+import 'sync_navigation.dart';
 
 /// 宽屏用的左侧导航栏, 可以收起成一条图标栏。
 ///
@@ -40,7 +40,7 @@ class NavRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final bool motion = animationsEnabled(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     final Duration duration = motion ? const Duration(milliseconds: _animMs) : Duration.zero;
     // 用 AnimatedSize 而不是 AnimatedContainer 动画宽度: 后者会把"动画中的
     // 中间宽度"当成子树的约束, 收起时可用宽度比图标还窄, 直接报 overflow。
@@ -52,11 +52,11 @@ class NavRail extends StatelessWidget {
       clipBehavior: Clip.hardEdge,
       child: Container(
       width: collapsed ? Layout.railCollapsedWidth : Layout.railWidth,
-      margin: apple ? const EdgeInsets.fromLTRB(8, 10, 6, 10) : null,
-      decoration: apple
+      margin: studio ? const EdgeInsets.fromLTRB(8, 10, 6, 10) : null,
+      decoration: studio
           ? ShapeDecoration(
               color: tone.card,
-              shape: ApplePalette.surfaceShape.copyWith(
+              shape: StudioPalette.surfaceShape.copyWith(
                 side: BorderSide(color: theme.colorScheme.outlineVariant),
               ),
             )
@@ -99,7 +99,7 @@ class NavRail extends StatelessWidget {
                 ],
               ),
             ),
-            if (!collapsed && !apple)
+            if (!collapsed && !studio)
               Padding(
                 padding: const EdgeInsets.fromLTRB(26, 2, 22, 8),
                 child: Text(
@@ -156,13 +156,13 @@ class _RailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     final Color fg = active ? tone.deep : tone.onField.withValues(alpha: 0.72);
     final Widget row = Row(
       mainAxisAlignment: labels ? MainAxisAlignment.start : MainAxisAlignment.center,
       children: <Widget>[
         AnimatedScale(
-          scale: active && motion && !apple ? 1.08 : 1,
+          scale: active && motion && !studio ? 1.08 : 1,
           duration: motion ? const Duration(milliseconds: 220) : Duration.zero,
           curve: Curves.easeOutCubic,
           child: AppIcon(active ? item.activeIcon : item.icon, size: 21, color: fg),
@@ -187,17 +187,17 @@ class _RailItem extends StatelessWidget {
       label: item.label,
       child: InkWell(
         onTap: onTap,
-        customBorder: apple ? const StadiumBorder() : null,
-        borderRadius: apple ? null : BorderRadius.circular(13),
+        customBorder: studio ? const StadiumBorder() : null,
+        borderRadius: studio ? null : BorderRadius.circular(13),
         child: AnimatedContainer(
           duration: motion ? const Duration(milliseconds: 220) : Duration.zero,
           curve: Curves.easeOutCubic,
           padding: EdgeInsets.symmetric(horizontal: labels ? 14 : 0, vertical: 13),
           decoration: ShapeDecoration(
             color: active
-                ? (apple ? theme.colorScheme.primaryContainer : tone.deep.withValues(alpha: 0.12))
+                ? (studio ? theme.colorScheme.primaryContainer : tone.deep.withValues(alpha: 0.12))
                 : Colors.transparent,
-            shape: apple
+            shape: studio
                 ? const StadiumBorder()
                 : const RoundedRectangleBorder(
                     borderRadius: BorderRadius.all(Radius.circular(13)),

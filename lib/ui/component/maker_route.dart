@@ -1,10 +1,8 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/material.dart';
 
 import '../../chaos/session.dart';
 import '../../chaos/session_scope.dart';
 import '../../project/project_store.dart';
-import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
 
@@ -49,19 +47,12 @@ Route<void> makerRoute(
 
   final settings = RouteSettings(name: label);
   final motion = animationsEnabled(context);
-  if (motion && ApplePalette.isActive(context)) {
-    return CupertinoPageRoute<void>(
-      settings: settings,
-      title: label,
-      builder: buildPage,
-    );
-  }
   return PageRouteBuilder<void>(
     settings: settings,
     transitionDuration:
-        motion ? const Duration(milliseconds: 340) : Duration.zero,
+        motion ? const Duration(milliseconds: 285) : Duration.zero,
     reverseTransitionDuration:
-        motion ? const Duration(milliseconds: 260) : Duration.zero,
+        motion ? const Duration(milliseconds: 225) : Duration.zero,
     pageBuilder: (context, _, __) => buildPage(context),
     transitionsBuilder: (BuildContext context, Animation<double> animation,
         Animation<double> secondary, Widget child) {
@@ -70,7 +61,7 @@ Route<void> makerRoute(
       return Opacity(
         opacity: t,
         child:
-            Transform.translate(offset: Offset(0, 24 * (1 - t)), child: child),
+            Transform.translate(offset: Offset(0, 14 * (1 - t)), child: child),
       );
     },
   );

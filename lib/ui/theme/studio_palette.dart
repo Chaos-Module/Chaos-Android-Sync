@@ -1,14 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart'
-    show CupertinoTextThemeData, CupertinoThemeData;
 import 'package:flutter/material.dart';
 
 import 'paper_palette.dart';
 
-/// Appearance for the former 色场 option. Content surfaces and controls use
-/// separate color roles so navigation can float above opaque, legible groups.
-abstract final class ApplePalette {
+/// Warm neutrals, solid surfaces and two accent colors for creation tools.
+abstract final class StudioPalette {
   static const groupRadius = 28.0;
   static const sheetRadius = 36.0;
   static const surfaceShape = RoundedSuperellipseBorder(
@@ -30,38 +27,38 @@ abstract final class ApplePalette {
       );
 
   static bool isActive(BuildContext context) =>
-      Theme.of(context).extension<_AppleAppearance>() != null;
+      Theme.of(context).extension<_StudioAppearance>() != null;
 
   static ThemeData theme(Brightness brightness, {bool highContrast = false}) {
     final dark = brightness == Brightness.dark;
-    final accent = dark ? const Color(0xFF76B6FF) : const Color(0xFF005BC4);
-    final text = dark ? const Color(0xFFF5F5FA) : const Color(0xFF18181C);
+    final accent = dark ? const Color(0xFFF5F2ED) : const Color(0xFF232220);
+    final text = dark ? const Color(0xFFF5F2ED) : const Color(0xFF232220);
     final secondary = highContrast
         ? text
         : dark
-            ? const Color(0xFFAEAEBA)
-            : const Color(0xFF60606B);
-    final field = dark ? const Color(0xFF101014) : const Color(0xFFF2F2F7);
-    final group = dark ? const Color(0xFF202026) : Colors.white;
-    final fill = dark ? const Color(0xFF313139) : const Color(0xFFE9E9F0);
-    final separator = dark ? const Color(0xFF42424B) : const Color(0xFFDEDEE7);
-    final onAccent = dark ? const Color(0xFF101820) : Colors.white;
-    final selection = dark ? const Color(0xFF233A55) : const Color(0xFFDEECFF);
+            ? const Color(0xFFBDBAB5)
+            : const Color(0xFF625E59);
+    final field = dark ? const Color(0xFF191816) : const Color(0xFFF3F2EF);
+    final group = dark ? const Color(0xFF242321) : const Color(0xFFFFFEFC);
+    final fill = dark ? const Color(0xFF363431) : const Color(0xFFEAE8E3);
+    final separator = dark ? const Color(0xFF4A4741) : const Color(0xFFE1DED8);
+    final onAccent = dark ? const Color(0xFF232220) : Colors.white;
+    final selection = dark ? const Color(0xFF3C3935) : const Color(0xFFECE8E1);
     final scheme = ColorScheme(
       brightness: brightness,
       primary: accent,
       onPrimary: onAccent,
       primaryContainer: selection,
-      onPrimaryContainer: accent,
-      secondary: dark ? const Color(0xFF94D8D1) : const Color(0xFF006F69),
-      onSecondary: onAccent,
+      onPrimaryContainer: text,
+      secondary: dark ? const Color(0xFFFFB28F) : const Color(0xFF9C4428),
+      onSecondary: dark ? onAccent : Colors.white,
       secondaryContainer:
-          dark ? const Color(0xFF243D3D) : const Color(0xFFDEF1EE),
+          dark ? const Color(0xFF473127) : const Color(0xFFFBE8DA),
       onSecondaryContainer: text,
-      tertiary: dark ? const Color(0xFFD2B7FF) : const Color(0xFF6548A5),
-      onTertiary: onAccent,
+      tertiary: dark ? const Color(0xFFCCBFFF) : const Color(0xFF66499A),
+      onTertiary: dark ? onAccent : Colors.white,
       tertiaryContainer:
-          dark ? const Color(0xFF3B2F4F) : const Color(0xFFEFE7FF),
+          dark ? const Color(0xFF393048) : const Color(0xFFEFE8FC),
       onTertiaryContainer: text,
       error: dark ? const Color(0xFFFF938F) : const Color(0xFFB42528),
       onError: onAccent,
@@ -83,27 +80,14 @@ abstract final class ApplePalette {
     final base = PaperPalette.theme(brightness, colors: scheme);
     final typography = base.textTheme;
     return base.copyWith(
-      extensions: const [_AppleAppearance()],
-      splashFactory: NoSplash.splashFactory,
+      extensions: const [_StudioAppearance()],
+      splashFactory: InkRipple.splashFactory,
       highlightColor: accent.withValues(alpha: 0.10),
-      cupertinoOverrideTheme: CupertinoThemeData(
-        brightness: brightness,
-        primaryColor: accent,
-        textTheme: CupertinoTextThemeData(
-          textStyle: typography.bodyLarge
-              ?.copyWith(fontFamily: PaperPalette.fontFamily),
-          actionTextStyle: typography.labelLarge?.copyWith(
-            fontFamily: PaperPalette.fontFamily,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
       textTheme: typography.copyWith(
         headlineLarge: typography.headlineMedium
-            ?.copyWith(fontSize: 34, height: 1.16, letterSpacing: -0.7),
+            ?.copyWith(fontSize: 38, height: 1.12, letterSpacing: -0.8),
         headlineMedium: typography.headlineMedium
-            ?.copyWith(fontSize: 34, height: 1.16, letterSpacing: -0.7),
+            ?.copyWith(fontSize: 38, height: 1.12, letterSpacing: -0.8),
         headlineSmall: typography.headlineSmall
             ?.copyWith(fontSize: 28, fontWeight: FontWeight.w700),
         titleLarge: typography.titleLarge?.copyWith(fontSize: 20),
@@ -111,6 +95,33 @@ abstract final class ApplePalette {
         bodyLarge: typography.bodyLarge?.copyWith(fontSize: 17, height: 1.35),
         bodyMedium: typography.bodyMedium?.copyWith(fontSize: 15, height: 1.35),
         bodySmall: typography.bodySmall?.copyWith(fontSize: 13, height: 1.35),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        isDense: true,
+        filled: true,
+        fillColor: fill,
+        contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        labelStyle: typography.bodyMedium?.copyWith(color: secondary),
+        floatingLabelStyle: typography.labelLarge?.copyWith(color: text),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: BorderSide(color: accent),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return fill;
+          return states.contains(WidgetState.selected) ? accent : separator;
+        }),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return secondary;
+          return states.contains(WidgetState.selected) ? onAccent : text;
+        }),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       cardTheme: base.cardTheme.copyWith(color: group, shape: surfaceShape),
       dividerTheme:
@@ -137,7 +148,8 @@ abstract final class ApplePalette {
         style: FilledButton.styleFrom(
           minimumSize: const Size(44, 46),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          shape: const StadiumBorder(),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           textStyle: typography.labelLarge
               ?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
         ),
@@ -147,7 +159,8 @@ abstract final class ApplePalette {
           minimumSize: const Size(44, 46),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           side: BorderSide(color: separator),
-          shape: const StadiumBorder(),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
       ),
       iconButtonTheme: const IconButtonThemeData(
@@ -158,25 +171,12 @@ abstract final class ApplePalette {
   }
 }
 
-class _AppleAppearance extends ThemeExtension<_AppleAppearance> {
-  const _AppleAppearance();
+class _StudioAppearance extends ThemeExtension<_StudioAppearance> {
+  const _StudioAppearance();
 
   @override
-  _AppleAppearance copyWith() => this;
+  _StudioAppearance copyWith() => this;
 
   @override
-  _AppleAppearance lerp(covariant _AppleAppearance? other, double t) => this;
-}
-
-class AppleScrollBehavior extends MaterialScrollBehavior {
-  const AppleScrollBehavior();
-
-  @override
-  ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
-
-  @override
-  Widget buildOverscrollIndicator(
-          BuildContext context, Widget child, ScrollableDetails details) =>
-      child;
+  _StudioAppearance lerp(covariant _StudioAppearance? other, double t) => this;
 }

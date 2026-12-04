@@ -51,21 +51,13 @@ class UiPrefs extends ChangeNotifier {
   static const String _kAppearance = 'appearance';
   static const String _kStyle = 'theme_style';
   static const String _kNavLabels = 'nav_labels';
-  static const String _kNavGlass = 'nav_glass';
-  static const String _kAppleNavGlass = 'apple_nav_glass';
-  static const String _kGlassTint = 'nav_glass_tint';
-  static const String _kGlassBlur = 'nav_glass_blur';
   static const String _kRailCollapsed = 'rail_collapsed';
   static const String _kKind = 'kind';
   static const String _kNormalize = 'normalize';
 
   Appearance _appearance = Appearance.system;
-  ThemeStyle _style = ThemeStyle.apple;
+  ThemeStyle _style = ThemeStyle.studio;
   bool _navLabels = true;
-  bool _navGlass = false;
-  bool _appleNavGlass = true;
-  int _glassTint = 50;
-  int _glassBlur = 55;
   bool _railCollapsed = false;
   Kind _kind = Kind.simplified;
   bool _normalize = true;
@@ -73,15 +65,6 @@ class UiPrefs extends ChangeNotifier {
   Appearance get appearance => _appearance;
   ThemeStyle get style => _style;
   bool get navLabels => _navLabels;
-
-  /// Apple 风格默认使用玻璃。纸片风格保留以前的底栏设置。
-  bool get navGlass => _style == ThemeStyle.apple ? _appleNavGlass : _navGlass;
-
-  /// 玻璃的染色浓度 0..100: 越大越不透明, 文字在花哨壁纸上也读得清。
-  int get glassTint => _glassTint;
-
-  /// 模糊强度 0..100, 映射到库里的 blur 半径。
-  int get glassBlur => _glassBlur;
 
   /// 宽屏侧栏是否收起成图标条。窗口够宽时默认展开。
   bool get railCollapsed => _railCollapsed;
@@ -98,13 +81,9 @@ class UiPrefs extends ChangeNotifier {
     );
     _style = switch (sp.getString(_kStyle)) {
       'paper' => ThemeStyle.paper,
-      _ => ThemeStyle.apple,
+      _ => ThemeStyle.studio,
     };
     _navLabels = sp.getBool(_kNavLabels) ?? true;
-    _navGlass = sp.getBool(_kNavGlass) ?? false;
-    _appleNavGlass = sp.getBool(_kAppleNavGlass) ?? true;
-    _glassTint = (sp.getInt(_kGlassTint) ?? 50).clamp(0, 100);
-    _glassBlur = (sp.getInt(_kGlassBlur) ?? 55).clamp(0, 100);
     _railCollapsed = sp.getBool(_kRailCollapsed) ?? false;
     _kind = Kind.values.firstWhere(
       (Kind v) => v.name == sp.getString(_kKind),
@@ -131,34 +110,6 @@ class UiPrefs extends ChangeNotifier {
     if (v == _navLabels) return;
     _navLabels = v;
     _sp?.setBool(_kNavLabels, v);
-    notifyListeners();
-  }
-
-  void setNavGlass(bool v) {
-    if (v == navGlass) return;
-    if (_style == ThemeStyle.apple) {
-      _appleNavGlass = v;
-      _sp?.setBool(_kAppleNavGlass, v);
-    } else {
-      _navGlass = v;
-      _sp?.setBool(_kNavGlass, v);
-    }
-    notifyListeners();
-  }
-
-  void setGlassTint(int v) {
-    final int clamped = v.clamp(0, 100);
-    if (clamped == _glassTint) return;
-    _glassTint = clamped;
-    _sp?.setInt(_kGlassTint, clamped);
-    notifyListeners();
-  }
-
-  void setGlassBlur(int v) {
-    final int clamped = v.clamp(0, 100);
-    if (clamped == _glassBlur) return;
-    _glassBlur = clamped;
-    _sp?.setInt(_kGlassBlur, clamped);
     notifyListeners();
   }
 

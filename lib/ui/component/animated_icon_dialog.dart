@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Animation;
 
 import '../../icon/dgf1.dart';
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 import 'app_controls.dart';
@@ -177,8 +177,8 @@ class _AnimatedIconSheetState extends State<_AnimatedIconSheet> {
               height: 192,
               decoration: ShapeDecoration(
                 color: theme.colorScheme.surfaceContainerHigh,
-                shape: ApplePalette.isActive(context)
-                    ? ApplePalette.insetShape(ApplePalette.sheetRadius, 20)
+                shape: StudioPalette.isActive(context)
+                    ? StudioPalette.insetShape(StudioPalette.sheetRadius, 20)
                     : const RoundedRectangleBorder(
                         borderRadius: BorderRadius.all(
                             Radius.circular(PaperPalette.shapeMd)),

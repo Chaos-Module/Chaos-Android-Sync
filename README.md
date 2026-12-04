@@ -16,20 +16,16 @@
 | 字体制作 | 子集化和预览，导出独立字体 `.chp` 或直接同步 |
 | 图标制作 | 按槽位制作静态或动态图标，导出独立图标 `.chp` 或直接同步 |
 | 资源商店 | 空白页, 卖什么还没定 |
-| 设置 | 外观(跟随系统/浅色/深色)、界面风格(纸片/Apple 风格)、导航文字开关、液态玻璃底栏、制作默认值 |
+| 设置 | 外观(跟随系统/浅色/深色)、界面风格（简洁／纸片）、导航文字开关、制作默认值 |
 | 设备 | 列已配对设备、主动搜附近设备并就地配对、连 SPP、看能力位与权限、开发者模式 |
 | 文件 | 浏览手环目录、下载单个文件或整目录(录像)、上传、新建目录、重命名、删除 |
 | 安装资源包 | 直接选一份 `.chp` 安装到手环空闲槽位 |
 | Core 模块 | 管理内置官方模块和已获手环批准的 Cube 模块，支持批量启停和模块诊断 |
 | NSH 终端 | 全屏终端，解释 ANSI 颜色与擦行，支持 Ctrl+C 和清屏 |
 
-宽屏（≥900 逻辑像素）把底栏换成左侧导航栏，可收起成图标条。新安装默认使用「Apple 风格」，原「色场」设置自动迁入。首页、商店、设置、设备和各制作工具使用统一的分组、按钮和横向转场，内页可从边缘滑动返回。文件管理长按项目可打开底部操作菜单，删除和移除模块包有独立确认提示。系统关闭动画时，切页和弹层会直接切换，高对比度模式会使用不透明的导航层。实现参考 [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/) 的材质、导航和动效规范。
+新安装默认使用「简洁」。旧版主题会迁入简洁风格，纸片偏好会保留。简洁风格使用暖白底色、实色分组与黑白主按钮，字体和图标制作以两种点色区分。两种风格共用实色导航栏，宽屏（≥900 逻辑像素）使用可折叠的左侧导航。
 
-Apple 风格使用 [liquid_glass_widgets](https://pub.dev/packages/liquid_glass_widgets) 的 iOS 27 主题。底栏透镜、分段控件、开关、滑块、弹窗和抽屉的材质与动效由组件库提供。四个主页面保留各自的滚动位置，可在设置中调整底栏和浮动控件的透光与模糊程度。视觉参考 [FlClash 的浮动底栏](https://github.com/chen08209/FlClash) 和 [WWDC26 的界面演示](https://developer.apple.com/videos/play/wwdc2026/269/?time=132)。
-
-内容分组使用连续曲线，分段选择和操作按钮使用胶囊形。返回按钮与正文使用 20 dp 的起始边距。内页大标题沿正文边缘展开，滚动时缩为工具栏标题。玻璃表面默认使用较不透明的色调，滚入工具栏的内容逐步模糊。形状规则参考 [Apple 的 Liquid Glass 迁移指南](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass) 和 [同心圆角文档](https://developer.apple.com/documentation/swiftui/concentricrectangle)，半径按 Android 布局适配。
-
-纸片风格使用 MiSans 和统一的文字层级。首页主标题 34 sp，内页标题 28 sp，列表标题 17 sp，辅助说明 13 sp。分段控件随系统字号换行增高。Apple 风格的底栏、文件操作和关闭按钮使用 Flutter 的 Cupertino 图标，纸片风格的常用图标使用 MingCute。字级参考 [Apple 排版指南](https://developer.apple.com/design/human-interface-guidelines/typography)。
+四个主页面保留滚动位置。切页有短距离滑动和淡入，制作入口有按压反馈，模块抽屉默认占屏幕高度的 60%，可以拖动顶部横条。简洁风格下松手后会吸附至相邻高度。Android 的减少动画设置会关闭这些位移效果。兼容性、权限、进度和诊断信息仍可在对应操作中查看。
 
 - [`.chp` 美化包](docs/CHAOS-PACK-V1.md)：一份只能是字体或图标，含目标机型与资源校验信息。
 - `.chaosproj`：可继续编辑的工程，格式不变。
@@ -105,7 +101,7 @@ Release 构建从用户目录 `~/.chaosstudio/android-sync/key.properties` 读�
 
 系统会将新应用 ID 安装为独立应用。旧版下载到共享目录的文件可继续访问，旧版的应用内设置和导入模块需要重新配置或导入。
 
-依赖已缓存时，可设置 `ANDROID_HOME` 并运行 `bash tool/build_apk.sh` 离线构建 Release 版。需要调试时可显式传入 `debug`。可用 `CHAOS_FLUTTER_MAVEN` 指定本地 Flutter 引擎镜像。普通构建使用仓库内资产。更新打包素材时使用 `dart run tool/sync_assets.dart ../Chaos-Module`。
+版本号变更后，先运行 `flutter build apk --config-only --release --target-platform android-arm64` 同步 Android 构建配置。依赖已缓存时，可设置 `ANDROID_HOME` 并运行 `bash tool/build_apk.sh` 离线构建 Release 版。需要调试时可显式传入 `debug`。可用 `CHAOS_FLUTTER_MAVEN` 指定本地 Flutter 引擎镜像。普通构建使用仓库内资产。更新打包素材时使用 `dart run tool/sync_assets.dart ../Chaos-Module`。
 
 界面按手机的 468x880 设计, 平板/桌面窗口拉到 760 逻辑像素以上时首页自动排两列,
 单页内容限宽 720、底栏胶囊限宽 460 并居中。

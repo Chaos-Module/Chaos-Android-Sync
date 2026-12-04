@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../chaos/core_module_delivery.dart';
 import '../../protocol/cc_client.dart';
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
 import 'feedback_banner.dart';
@@ -323,7 +323,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     final enable = _selected.where(_canEnable).toList();
     final disable = _selected.where(_canDisable).toList();
     final theme = Theme.of(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     return Column(
       children: [
         handle,
@@ -331,7 +331,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(apple ? 14 : 20, 0, apple ? 14 : 20, 14),
+              padding: EdgeInsets.fromLTRB(studio ? 14 : 20, 0, studio ? 14 : 20, 14),
               child: Column(
                 children: [
                   Row(
@@ -355,7 +355,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                                 widget.watchIds.isEmpty
                             ? null
                             : () => _refresh(widget.watchIds.toList()),
-                        icon: AppIcon(apple ? AppIcons.refresh : Icons.refresh),
+                        icon: AppIcon(studio ? AppIcons.refresh : Icons.refresh),
                       ),
                       AppCloseButton(
                         onPressed: _running || _importing
@@ -441,14 +441,13 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
 
   Widget _tile(String id, bool available) {
     final theme = Theme.of(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     final module = _modules[id];
     final approved = widget.watchIds.contains(id);
     final compatible = _compatibleIds.contains(id);
     final state = _states[id];
     final version = approved && !compatible ? null : module?.version;
     final description = [
-      if (id == 'file_management') '目录预览',
       approved ? _statusLabel(state) : '更新手环或同步器后可用',
       if (approved && !compatible) '手机没有匹配的模块包',
     ].join(' · ');
@@ -470,7 +469,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
             _selected.remove(id);
           }
         });
-    if (apple) {
+    if (studio) {
       return Semantics(
         key: ValueKey(id),
         checked: selected,
@@ -480,7 +479,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
             color: selected
                 ? theme.colorScheme.primary.withValues(alpha: 0.12)
                 : theme.colorScheme.surfaceContainerHigh,
-            shape: ApplePalette.insetShape(ApplePalette.sheetRadius, 14),
+            shape: StudioPalette.insetShape(StudioPalette.sheetRadius, 14),
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 12),

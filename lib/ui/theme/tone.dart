@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'apple_palette.dart';
+import 'studio_palette.dart';
 
-enum ThemeStyle { paper, apple }
+enum ThemeStyle { paper, studio }
 
 /// 每个页面的色相。制作台有一件事很讲究: 切页时**底色要跟着变**,
 /// 用户不看标题也知道自己在哪一页。
@@ -39,7 +39,7 @@ abstract final class TonePalette {
     // 深色下底栏与分段器底槽要比卡片暗, 滑块(=card)才像浮在上面;
     // 浅色下正好相反, 底槽本来就该比纸片暗一档。surfaceContainerHigh
     // 在深色语义里比 surface 亮, 直接拿来当底槽会把层次翻过来。
-    final Color capsule = ApplePalette.isActive(context)
+    final Color capsule = StudioPalette.isActive(context)
         ? s.surfaceContainerHigh
         : s.brightness == Brightness.dark
             ? Color.alphaBlend(const Color(0x4D000000), s.surface)

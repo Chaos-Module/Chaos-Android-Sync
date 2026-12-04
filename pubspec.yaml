@@ -1,7 +1,7 @@
 name: chaos_bandpack
 description: Chaos 同步器(Flutter 重写) —— 字体包/图标包/动态图标制作 + 通过 ChaosConnect 与手环真实通信。
 publish_to: 'none'
-version: 2.0.0+8
+version: 2.0.0+9
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -18,8 +18,6 @@ dependencies:
   # 界面图标统一用 MingCute(https://www.mingcute.com/)的 Line/Fill 双字形,
   # 自带 2 套 ttf, 不依赖联网取图; 图标的码点常量在包内生成, 不手抄。
   flutter_mingcute: ^3.1.0
-  cupertino_icons: ^1.0.8
-  liquid_glass_widgets: ^1.25.2
 
 # 新版 shared_preferences_android 会带 jni / jni_flutter, 它们要在本机跑 CMake
 # 交叉编译原生库; 本机没有可用的 NDK(只有空壳), CMake 通道必然失败。

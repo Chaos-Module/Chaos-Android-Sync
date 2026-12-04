@@ -1,12 +1,10 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import 'app_icons.dart';
-import 'glass_surface.dart';
+import 'solid_surface.dart';
 import 'paper_card.dart';
 
 enum AppButtonStyle { primary, tinted, plain, secondary, destructive }
@@ -28,81 +26,30 @@ class AppButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final leading = icon;
-    if (!ApplePalette.isActive(context)) {
-      return switch (style) {
-        AppButtonStyle.primary => leading == null
-            ? FilledButton(onPressed: onPressed, child: label)
-            : FilledButton.icon(
-                onPressed: onPressed, icon: leading, label: label),
-        AppButtonStyle.tinted => FilledButton.tonalIcon(
-            onPressed: onPressed, icon: leading, label: label),
-        AppButtonStyle.plain => leading == null
-            ? TextButton(onPressed: onPressed, child: label)
-            : TextButton.icon(
-                onPressed: onPressed, icon: leading, label: label),
-        AppButtonStyle.secondary => leading == null
-            ? OutlinedButton(onPressed: onPressed, child: label)
-            : OutlinedButton.icon(
-                onPressed: onPressed, icon: leading, label: label),
-        AppButtonStyle.destructive =>
-          TextButton(onPressed: onPressed, child: label),
-      };
-    }
     final colors = Theme.of(context).colorScheme;
-    final primary = style == AppButtonStyle.primary;
-    final foreground = onPressed == null
-        ? colors.onSurfaceVariant
-        : style == AppButtonStyle.destructive
-            ? colors.error
-            : primary
-                ? colors.onPrimary
-                : colors.primary;
-    final text = Theme.of(context).textTheme.labelLarge ?? const TextStyle();
-    return GlassButton.custom(
-      onTap: onPressed ?? () {},
-      enabled: onPressed != null,
-      style: switch (style) {
-        AppButtonStyle.primary => GlassButtonStyle.prominent,
-        AppButtonStyle.plain => GlassButtonStyle.transparent,
-        _ => GlassButtonStyle.filled,
-      },
-      shape: const LiquidRoundedSuperellipse(borderRadius: 28),
-      surfaceStyle: GlassSurfaceStyle.solid,
-      color: switch (style) {
-        AppButtonStyle.primary =>
-          onPressed == null ? colors.surfaceContainerHigh : colors.primary,
-        AppButtonStyle.destructive => colors.errorContainer,
-        AppButtonStyle.plain => null,
-        _ => colors.surfaceContainerHigh,
-      },
-      interactionScale: animationsEnabled(context) ? null : 1,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: style == AppButtonStyle.plain ? 10 : 17,
-            vertical: 9,
+    return switch (style) {
+      AppButtonStyle.primary => leading == null
+          ? FilledButton(onPressed: onPressed, child: label)
+          : FilledButton.icon(
+              onPressed: onPressed, icon: leading, label: label),
+      AppButtonStyle.tinted => FilledButton.tonalIcon(
+          onPressed: onPressed, icon: leading, label: label),
+      AppButtonStyle.plain => leading == null
+          ? TextButton(onPressed: onPressed, child: label)
+          : TextButton.icon(onPressed: onPressed, icon: leading, label: label),
+      AppButtonStyle.secondary => leading == null
+          ? OutlinedButton(onPressed: onPressed, child: label)
+          : OutlinedButton.icon(
+              onPressed: onPressed, icon: leading, label: label),
+      AppButtonStyle.destructive => FilledButton(
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: colors.errorContainer,
+            foregroundColor: colors.error,
           ),
-          child: DefaultTextStyle.merge(
-            style: text.copyWith(color: foreground),
-            child: IconTheme.merge(
-              data: IconThemeData(color: foreground),
-              child: leading == null
-                  ? label
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        leading,
-                        const SizedBox(width: 7),
-                        Flexible(child: label),
-                      ],
-                    ),
-            ),
-          ),
+          child: label,
         ),
-      ),
-    );
+    };
   }
 }
 
@@ -138,9 +85,7 @@ class AppTextField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
 
   @override
-  Widget build(BuildContext context) {
-    if (!ApplePalette.isActive(context)) {
-      return TextField(
+  Widget build(BuildContext context) => TextField(
         controller: controller,
         decoration: decoration,
         focusNode: focusNode,
@@ -154,77 +99,6 @@ class AppTextField extends StatelessWidget {
         onChanged: onChanged,
         onSubmitted: onSubmitted,
       );
-    }
-
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final label = decoration.labelText;
-    final detail = decoration.errorText ?? decoration.helperText;
-    final counter = decoration.counterText;
-    final hasError = decoration.errorText != null;
-    final inputStyle = theme.textTheme.bodyLarge?.merge(style);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (label != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: ExcludeSemantics(
-                child: Text(label, style: theme.textTheme.labelLarge)),
-          ),
-        Semantics(
-          label: label,
-          child: GlassTextField(
-            controller: controller,
-            focusNode: focusNode,
-            enabled: enabled,
-            autofocus: autofocus,
-            autocorrect: autocorrect,
-            enableSuggestions: enableSuggestions,
-            textInputAction: textInputAction,
-            inputFormatters: inputFormatters,
-            minHeight: 44,
-            textStyle: inputStyle?.copyWith(
-                color: enabled ? colors.onSurface : colors.onSurfaceVariant),
-            placeholder: decoration.hintText,
-            placeholderStyle:
-                inputStyle?.copyWith(color: colors.onSurfaceVariant),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            shape: const LiquidRoundedSuperellipse(borderRadius: 16),
-            surfaceStyle: GlassSurfaceStyle.solid,
-            color: colors.surfaceContainerHigh,
-            interactionBehavior: animationsEnabled(context)
-                ? GlassInteractionBehavior.full
-                : GlassInteractionBehavior.none,
-            onChanged: onChanged,
-            onSubmitted: onSubmitted,
-          ),
-        ),
-        if (detail != null || counter != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 5),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 2,
-              children: [
-                if (detail != null)
-                  Semantics(
-                    liveRegion: hasError,
-                    child: Text(detail,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color:
-                              hasError ? colors.error : colors.onSurfaceVariant,
-                        )),
-                  ),
-                if (counter != null)
-                  Text(counter, style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 class AppActivityIndicator extends StatelessWidget {
@@ -235,13 +109,10 @@ class AppActivityIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
         dimension: size,
-        child: ApplePalette.isActive(context)
-            ? Center(
-                child: CupertinoActivityIndicator(
-                radius: size / 2 - 1,
-                animating: animationsEnabled(context),
-              ))
-            : const CircularProgressIndicator(strokeWidth: 2),
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          value: animationsEnabled(context) ? null : 0.35,
+        ),
       );
 }
 
@@ -254,24 +125,20 @@ class AppCloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     final colors = Theme.of(context).colorScheme;
-    if (!apple) {
-      return IconButton(
-          onPressed: onPressed,
-          tooltip: tooltip,
-          icon: const Icon(Icons.close));
-    }
-    return Tooltip(
-      message: tooltip,
-      child: GlassIconButton(
-        onPressed: onPressed,
-        icon: const Icon(CupertinoIcons.xmark),
-        iconColor: colors.onSurfaceVariant,
-        iconSize: 17,
-        surfaceStyle: GlassSurfaceStyle.solid,
-        color: colors.surfaceContainerHigh,
-      ),
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      style: studio
+          ? IconButton.styleFrom(
+              backgroundColor: colors.surfaceContainerHigh,
+              foregroundColor: colors.onSurfaceVariant,
+              minimumSize: const Size.square(44),
+              shape: const CircleBorder(),
+            )
+          : null,
+      icon: const AppIcon(AppIcons.close, size: 19),
     );
   }
 }
@@ -290,7 +157,7 @@ class AppInfoSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     final theme = Theme.of(context);
     void close() => Navigator.of(context).pop();
     final contents = Padding(
@@ -299,10 +166,21 @@ class AppInfoSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (studio)
+            Center(
+              child: Container(
+                width: 34,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
           Row(
             children: [
               Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
-              if (apple)
+              if (studio)
                 AppCloseButton(
                   onPressed: close,
                   tooltip: closeLabel,
@@ -311,7 +189,7 @@ class AppInfoSheet extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           ...children,
-          if (!apple)
+          if (!studio)
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(onPressed: close, child: Text(closeLabel)),
@@ -323,8 +201,11 @@ class AppInfoSheet extends StatelessWidget {
       top: false,
       minimum: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       child: SingleChildScrollView(
-        child: apple
-            ? contents
+        child: studio
+            ? SolidSurface(
+                shape: StudioPalette.sheetShape,
+                child: contents,
+              )
             : PaperCard(
                 padding: EdgeInsets.zero,
                 child: contents,
@@ -335,15 +216,6 @@ class AppInfoSheet extends StatelessWidget {
 }
 
 Future<void> showAppInfoSheet(BuildContext context, WidgetBuilder builder) {
-  if (ApplePalette.isActive(context)) {
-    return GlassSheet.show<void>(
-      context: context,
-      builder: builder,
-      settings: appGlassSettings(context, panel: true),
-      padding: EdgeInsets.zero,
-      isScrollable: false,
-    );
-  }
   return showModalBottomSheet<void>(
     context: context,
     builder: builder,
@@ -370,22 +242,55 @@ class AppAlert extends StatelessWidget {
   final bool destructive;
 
   @override
-  Widget build(BuildContext context) => GlassDialog(
-        title: title,
-        content: content,
-        settings: appGlassSettings(context, panel: true),
-        actionTextStyle: Theme.of(context).textTheme.labelLarge,
-        actions: [
-          GlassDialogAction(
-              label: '取消', onPressed: () => Navigator.of(context).pop()),
-          GlassDialogAction(
-            label: action,
-            onPressed: onConfirm,
-            isDestructive: destructive,
-            isPrimary: !destructive,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+      backgroundColor: Colors.transparent,
+      shape: StudioPalette.sheetShape,
+      clipBehavior: Clip.antiAlias,
+      child: SolidSurface(
+        shape: StudioPalette.sheetShape,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 338),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title, style: theme.textTheme.titleLarge),
+                const SizedBox(height: 10),
+                content,
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: AppButtonStyle.secondary,
+                        label: const Text('取消', textAlign: TextAlign.center),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppButton(
+                        onPressed: onConfirm,
+                        style: destructive
+                            ? AppButtonStyle.destructive
+                            : AppButtonStyle.primary,
+                        label: Text(action, textAlign: TextAlign.center),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ],
-      );
+        ),
+      ),
+    );
+  }
 }
 
 Future<bool?> showAppConfirmation({
@@ -400,10 +305,10 @@ Future<bool?> showAppConfirmation({
       animationStyle: dialogAnimationStyle(context),
       builder: (dialog) {
         void close(bool value) => Navigator.of(dialog).pop(value);
-        if (ApplePalette.isActive(dialog)) {
+        if (StudioPalette.isActive(dialog)) {
           return AppAlert(
             title: title,
-            content: Text(message, textAlign: TextAlign.center),
+            content: Text(message),
             action: action,
             onConfirm: () => close(true),
             destructive: destructive,
@@ -434,24 +339,93 @@ Future<T?> showAppActionSheet<T>(
   BuildContext context, {
   required String title,
   required List<AppActionSheetItem<T>> items,
-}) {
-  final navigator = Navigator.of(context, rootNavigator: true);
-  return showGlassConfirmationDialog<T>(
-    context: context,
-    title: title,
-    cancelLabel: '取消',
-    showCancelButton: true,
-    settings: appGlassSettings(context, panel: true),
-    actionTextStyle: Theme.of(context).textTheme.labelLarge,
-    actions: [
-      for (final item in items)
-        GlassConfirmationDialogAction(
-          label: item.label,
-          icon: item.icon == null ? null : AppIcon(item.icon!, size: 19),
-          isDestructive: item.destructive,
-          dismissOnPress: false,
-          onPressed: () => navigator.pop(item.value),
-        ),
-    ],
-  );
-}
+}) =>
+    showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '关闭操作菜单',
+      transitionDuration: animationsEnabled(context)
+          ? const Duration(milliseconds: 280)
+          : Duration.zero,
+      barrierColor: Colors.black.withValues(alpha: 0.32),
+      pageBuilder: (dialog, _, __) {
+        final theme = Theme.of(dialog);
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SafeArea(
+              minimum: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: SingleChildScrollView(
+                child: SolidSurface(
+                  shape: StudioPalette.sheetShape,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 11),
+                          child: Text(title,
+                              textAlign: TextAlign.start,
+                              style: theme.textTheme.titleMedium),
+                        ),
+                        Material(
+                          color: theme.colorScheme.surfaceContainerHigh,
+                          shape: StudioPalette.insetShape(
+                              StudioPalette.sheetRadius, 14),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final (index, item) in items.indexed) ...[
+                                if (index > 0)
+                                  const Divider(
+                                      height: 1, indent: 14, endIndent: 14),
+                                ListTile(
+                                  onTap: () =>
+                                      Navigator.of(dialog).pop(item.value),
+                                  leading: item.icon == null
+                                      ? null
+                                      : AppIcon(item.icon!, size: 20),
+                                  title: Text(item.label),
+                                  textColor: item.destructive
+                                      ? theme.colorScheme.error
+                                      : null,
+                                  iconColor: item.destructive
+                                      ? theme.colorScheme.error
+                                      : null,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        AppButton(
+                          onPressed: () => Navigator.of(dialog).pop(),
+                          style: AppButtonStyle.secondary,
+                          label: const Text('取消'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (_, animation, __, child) {
+        final eased = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+        return FadeTransition(
+          opacity: eased,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, 0.16), end: Offset.zero)
+                .animate(eased),
+            child: child,
+          ),
+        );
+      },
+    );

@@ -599,7 +599,6 @@ class _IconScreenState extends State<IconScreen> {
     final String? syncReason = _syncUnavailableReason(SessionScope.of(context));
     return MakerScaffold(
       title: '图标制作',
-      subtitle: '选机型、填槽位，预览后同步或导出',
       leading: BackChevron(onTap: widget.onClose),
       navReserve: false,
       actions: <Widget>[
@@ -671,7 +670,7 @@ class _IconScreenState extends State<IconScreen> {
               const SizedBox(height: 12),
               AppTextField(
                 controller: _packName,
-                decoration: const InputDecoration(labelText: '兼容包名', helperText: '兼容 .bin 在表盘列表里的名字'),
+                decoration: const InputDecoration(labelText: '兼容包名'),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
@@ -679,7 +678,7 @@ class _IconScreenState extends State<IconScreen> {
                 controller: _title,
                 decoration: InputDecoration(
                   labelText: '包标题',
-                  helperText: '兼容 .bin 的表盘标题，上限 16 个半角',
+                  helperText: '最多 16 个半角字符',
                   errorText: _titleProblem,
                   counterText: '${TitleText.width(_titleText)}/16 半角',
                 ),

@@ -1,13 +1,11 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 import 'app_icons.dart';
-import 'glass_surface.dart';
+import 'solid_surface.dart';
 
 /// 二级页左上角的返回。
 ///
@@ -21,27 +19,14 @@ class BackChevron extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final PageTone tone = ToneScope.of(context);
-    final apple = ApplePalette.isActive(context);
-    if (apple) {
-      return Tooltip(
-        message: '返回',
-        child: GlassIconButton(
-          onPressed: onTap,
-          icon: const Icon(CupertinoIcons.chevron_back),
-          iconSize: 19,
-          iconColor: onTap == null ? tone.muted : tone.onField,
-          settings: appGlassSettings(context),
-          useOwnLayer: true,
-        ),
-      );
-    }
+    final studio = StudioPalette.isActive(context);
     final button = InkWell(
       onTap: onTap,
       child: SizedBox.square(
         dimension: 44,
         child: AppIcon(
           AppIcons.back,
-          size: apple ? 19 : 22,
+          size: studio ? 19 : 22,
           color: onTap == null ? tone.muted : tone.onField,
           textDirection: Directionality.of(context),
         ),
@@ -51,12 +36,14 @@ class BackChevron extends StatelessWidget {
       enabled: onTap != null,
       child: Tooltip(
         message: '返回',
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
-          clipBehavior: Clip.antiAlias,
-          child: button,
-        ),
+        child: studio
+            ? SolidSurface(shape: const CircleBorder(), child: button)
+            : Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
+                clipBehavior: Clip.antiAlias,
+                child: button,
+              ),
       ),
     );
   }

@@ -5,19 +5,17 @@ import 'package:chaos_bandpack/main.dart';
 import 'package:chaos_bandpack/ui/component/app_controls.dart';
 import 'package:chaos_bandpack/ui/component/app_icons.dart';
 import 'package:chaos_bandpack/protocol/ops.dart';
-import 'package:chaos_bandpack/ui/component/nav_capsule.dart';
+import 'package:chaos_bandpack/ui/component/sync_navigation.dart';
 import 'package:chaos_bandpack/ui/component/nav_rail.dart';
 import 'package:chaos_bandpack/ui/component/resizable_plugin_drawer.dart';
 import 'package:chaos_bandpack/ui/component/segmented.dart';
 import 'package:chaos_bandpack/ui/prefs.dart';
 import 'package:chaos_bandpack/ui/screen/files_screen.dart';
-import 'package:chaos_bandpack/ui/theme/apple_palette.dart';
+import 'package:chaos_bandpack/ui/theme/studio_palette.dart';
 import 'package:chaos_bandpack/ui/theme/motion.dart';
 import 'package:chaos_bandpack/ui/theme/tone.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<UiPrefs> _boot(
@@ -41,7 +39,7 @@ Future<UiPrefs> _boot(
 
 Finder _appTab(String label) => find
     .descendant(
-      of: find.byType(NavCapsule),
+      of: find.byType(SyncNavigation),
       matching: find.bySemanticsLabel(label),
     )
     .first;
@@ -99,7 +97,7 @@ void main() {
     expect(typography.bodyLarge?.fontSize, 17);
     expect(typography.bodySmall?.fontSize, 13);
     await tester.tap(find.descendant(
-      of: find.byType(PaperNavCapsule),
+      of: find.byType(SyncNavigation),
       matching: find.text('设置'),
     ));
     await tester.pumpAndSettle();
@@ -113,9 +111,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Apple 图标与模块面板使用对应的 Cupertino 字形', (tester) async {
+  testWidgets('简洁风格的刷新和关闭操作使用统一图标', (tester) async {
     await tester.pumpWidget(MaterialApp(
-      theme: ApplePalette.theme(Brightness.light),
+      theme: StudioPalette.theme(Brightness.light),
       home: Material(
         child: Row(
           children: [
@@ -125,21 +123,20 @@ void main() {
         ),
       ),
     ));
-    expect(find.byIcon(CupertinoIcons.arrow_clockwise), findsOneWidget);
+    expect(find.byIcon(AppIcons.refresh), findsOneWidget);
     final close = find.byTooltip('关闭');
-    expect(
-        find.descendant(of: close, matching: find.byIcon(CupertinoIcons.xmark)),
+    expect(find.descendant(of: close, matching: find.byIcon(AppIcons.close)),
         findsOneWidget);
     expect(tester.getSize(close).width, greaterThanOrEqualTo(44));
   });
 
-  testWidgets('新安装默认使用 Apple 风格，制作页显示原生控件', (tester) async {
+  testWidgets('新安装默认使用简洁风格，制作页显示原生控件', (tester) async {
     final prefs = await _boot(tester);
-    expect(prefs.style, ThemeStyle.apple);
+    expect(prefs.style, ThemeStyle.studio);
     await tester.tap(find.text('字体制作'));
     await tester.pumpAndSettle();
-    expect(find.byType(GlassButton), findsWidgets);
-    expect(find.byType(GlassTextField), findsWidgets);
+    expect(find.byType(AppButton), findsWidgets);
+    expect(find.byType(TextField), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -150,7 +147,7 @@ void main() {
     tester.view.physicalSize = const Size(320, 700);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
-      theme: ApplePalette.theme(Brightness.dark),
+      theme: StudioPalette.theme(Brightness.dark),
       home: Scaffold(
         body: SessionScope(session: session, child: const FilesScreen()),
       ),
@@ -163,7 +160,7 @@ void main() {
     await tester.tap(find.text('重命名'));
     await tester.pumpAndSettle();
     final field = find.descendant(
-      of: find.byType(GlassTextField),
+      of: find.byType(TextField),
       matching: find.byType(EditableText),
     );
     await tester.enterText(field, 'log.txt');
@@ -178,14 +175,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
-      final dialog = find.byType(GlassDialog);
+      final dialog = find.byType(AppAlert);
       expect(dialog, findsOneWidget);
       final confirm = find.descendant(
         of: dialog,
         matching: find.text('删除'),
       );
-      expect(tester.widget<GlassDialog>(dialog).actions.last.isDestructive,
-          isTrue);
+      expect(tester.widget<AppAlert>(dialog).destructive, isTrue);
       await tester.tap(cancel ? find.text('取消').last : confirm);
       await tester.pumpAndSettle();
       expect(find.text('log.txt'), cancel ? findsOneWidget : findsNothing);
@@ -194,30 +190,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('原色场设置迁入 Apple 风格，并可在设置中切换', (tester) async {
+  testWidgets('原色场设置迁入简洁风格，并可在设置中切换', (tester) async {
     final prefs = await _boot(tester, style: 'md3');
-    expect(prefs.style, ThemeStyle.apple);
-    final nav = find.byType(NavCapsule);
-    expect(ApplePalette.isActive(tester.element(nav)), isTrue);
-    expect(find.descendant(of: nav, matching: find.byType(GlassTabBar)),
-        findsOneWidget);
+    expect(prefs.style, ThemeStyle.studio);
+    final nav = find.byType(SyncNavigation);
+    expect(StudioPalette.isActive(tester.element(nav)), isTrue);
 
     await tester.tap(_appTab('设置'));
     await tester.pumpAndSettle();
-    expect(find.byType(GlassSwitch), findsWidgets);
+    expect(find.text('外观与打包默认值'), findsNothing);
+    expect(find.text('液态玻璃底栏'), findsNothing);
+    expect(find.byType(SyncNavigation), findsOneWidget);
     expect(find.byType(Segmented<ThemeStyle>), findsOneWidget);
     await tester.tap(find.text('纸片'));
     await tester.pumpAndSettle();
     expect(prefs.style, ThemeStyle.paper);
-    expect(nav, findsNothing);
-    final plainNav = find.byType(PaperNavCapsule);
-    expect(ApplePalette.isActive(tester.element(plainNav)), isFalse);
+    final plainNav = find.byType(SyncNavigation);
+    expect(StudioPalette.isActive(tester.element(plainNav)), isFalse);
     final stored = await SharedPreferences.getInstance();
     expect(stored.getString('theme_style'), 'paper');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Apple 页签记住滚动位置，制作页支持前缘滑动返回', (tester) async {
+  testWidgets('页签记住滚动位置，制作页支持系统返回', (tester) async {
     await _boot(tester, size: const Size(393, 545));
     final initial = tester.getTopLeft(find.text('字体制作'));
     await tester.drag(find.byType(ListView).first, const Offset(0, -250));
@@ -246,22 +241,20 @@ void main() {
     await tester.pumpAndSettle();
     final back = find.byTooltip('返回');
     expect(tester.getTopLeft(back).dx, 20);
-    expect(
-        ModalRoute.of(tester.element(back)), isA<CupertinoPageRoute<void>>());
-    expect(find.byType(GlassAppBar), findsOneWidget);
-    await tester.dragFrom(const Offset(2, 295), const Offset(340, 0));
+    expect(ModalRoute.of(tester.element(back)), isA<PageRouteBuilder<void>>());
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('选择 TTF / OTF'), findsNothing);
     expect(_appTab('首页'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Apple 模块抽屉从 60% 开启，松手后吸附到可用高度', (tester) async {
+  testWidgets('模块抽屉从 60% 开启，松手后吸附到可用高度', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 800);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
-      theme: ApplePalette.theme(Brightness.light),
+      theme: StudioPalette.theme(Brightness.light),
       home: Builder(
           builder: (context) => TextButton(
                 onPressed: () => showModalBottomSheet<void>(
@@ -280,9 +273,9 @@ void main() {
     ));
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    final drawer = find.byType(GlassModalSheet);
-    expect(tester.widget<GlassModalSheet>(drawer).halfSize, 0.6);
-    final handle = find.bySemanticsLabel('Drag handle');
+    final drawer = find.byType(ResizablePluginDrawer);
+    expect(tester.getSize(drawer).height, 480);
+    final handle = find.bySemanticsLabel('调整抽屉高度');
     final initial = tester.getCenter(handle).dy;
     final drag = await tester.startGesture(tester.getCenter(handle));
     await drag.moveBy(const Offset(0, 120));
@@ -302,8 +295,7 @@ void main() {
     addTearDown(
         tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await _boot(tester, appearance: 'dark', size: const Size(1150, 780));
-    expect(find.byType(PaperNavCapsule), findsNothing);
-    expect(find.byType(NavCapsule), findsNothing);
+    expect(find.byType(SyncNavigation), findsNothing);
     final rail = find.byType(NavRail);
     expect(rail, findsOneWidget);
     final railContext = tester.element(rail);

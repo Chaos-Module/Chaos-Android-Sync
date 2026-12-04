@@ -1,8 +1,6 @@
-import 'package:flutter/cupertino.dart' show CupertinoColors;
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
@@ -19,7 +17,7 @@ class PaperCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(18),
     this.onTap,
     this.border = false,
-    this.appleShape = ApplePalette.surfaceShape,
+    this.studioShape = StudioPalette.surfaceShape,
     super.key,
   });
 
@@ -27,7 +25,7 @@ class PaperCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final bool border;
-  final RoundedSuperellipseBorder appleShape;
+  final RoundedSuperellipseBorder studioShape;
 
   @override
   Widget build(BuildContext context) {
@@ -35,29 +33,15 @@ class PaperCard extends StatelessWidget {
     final ColorScheme s = Theme.of(context).colorScheme;
     final BorderRadius radius = BorderRadius.circular(PaperPalette.shapeLg);
     final Widget inner = Padding(padding: padding, child: child);
-    if (ApplePalette.isActive(context)) {
-      final child = GlassContainer.card(
-        padding: EdgeInsets.zero,
+    if (StudioPalette.isActive(context)) {
+      return Material(
         color: tone.card,
-        surfaceStyle: GlassSurfaceStyle.solid,
-        shape: LiquidRoundedSuperellipse(
-          borderRadius: appleShape.borderRadius.resolve(Directionality.of(context)).topLeft.x,
-        ),
+        shape: border
+            ? studioShape.copyWith(side: BorderSide(color: s.outlineVariant))
+            : studioShape,
         clipBehavior: Clip.antiAlias,
-        child: Material(
-          type: MaterialType.transparency,
-          child: onTap == null ? inner : InkWell(onTap: onTap, child: inner),
-        ),
+        child: onTap == null ? inner : InkWell(onTap: onTap, child: inner),
       );
-      return border
-          ? DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: ShapeDecoration(
-                shape: appleShape.copyWith(side: BorderSide(color: s.outlineVariant)),
-              ),
-              child: child,
-            )
-          : child;
     }
     return AnimatedContainer(
       duration: animationsEnabled(context)
@@ -92,18 +76,8 @@ class AppSwitch extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    if (ApplePalette.isActive(context)) {
-      final colors = Theme.of(context).colorScheme;
-      return GlassSwitch(
-        value: value,
-        onChanged: onChanged,
-        activeColor: CupertinoColors.systemGreen,
-        inactiveColor: colors.surfaceContainerHighest,
-      );
-    }
-    return Switch.adaptive(value: value, onChanged: onChanged);
-  }
+  Widget build(BuildContext context) =>
+      Switch(value: value, onChanged: onChanged);
 }
 
 class SettingToggle extends StatelessWidget {
@@ -122,7 +96,7 @@ class SettingToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (ApplePalette.isActive(context)) {
+    if (StudioPalette.isActive(context)) {
       return MergeSemantics(
         child: SettingRow(
           title: title,
@@ -132,7 +106,7 @@ class SettingToggle extends StatelessWidget {
         ),
       );
     }
-    return SwitchListTile.adaptive(
+    return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       value: value,
       onChanged: onChanged,
@@ -163,17 +137,18 @@ class SettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PageTone tone = ToneScope.of(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     return InkWell(
       onTap: onTap,
-      customBorder: apple
-          ? ApplePalette.insetShape(ApplePalette.groupRadius, 10)
+      customBorder: studio
+          ? StudioPalette.insetShape(StudioPalette.groupRadius, 10)
           : const RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(PaperPalette.shapeSm)),
+              borderRadius:
+                  BorderRadius.all(Radius.circular(PaperPalette.shapeSm)),
             ),
       child: Container(
-        constraints: BoxConstraints(minHeight: apple ? 49 : 0),
-        padding: EdgeInsets.symmetric(vertical: apple ? 12 : 10),
+        constraints: BoxConstraints(minHeight: studio ? 49 : 0),
+        padding: EdgeInsets.symmetric(vertical: studio ? 12 : 10),
         child: Row(
           children: <Widget>[
             if (leading != null) ...<Widget>[
@@ -224,7 +199,10 @@ class SectionLabel extends StatelessWidget {
               header: true,
               child: Text(
                 text,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(color: tone.muted),
+                style: Theme.of(context)
+                    .textTheme
+                    .labelMedium
+                    ?.copyWith(color: tone.muted),
               ),
             ),
           ),

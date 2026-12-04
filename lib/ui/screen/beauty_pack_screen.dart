@@ -10,7 +10,7 @@ import '../component/back_chevron.dart';
 import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 
 class BeautyPackScreen extends StatefulWidget {
   const BeautyPackScreen(
@@ -84,7 +84,7 @@ class _BeautyPackScreenState extends State<BeautyPackScreen> {
     final bytes =
         pack.files.values.fold(0, (int total, value) => total + value.length);
     final kind = pack.kind == BeautyKind.font ? '字体' : '图标';
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     return PopScope(
       canPop: !_busy,
       child: MakerScaffold(
@@ -100,7 +100,7 @@ class _BeautyPackScreenState extends State<BeautyPackScreen> {
               children: [
                 Text(pack.name, style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
-                if (apple) ...[
+                if (studio) ...[
                   SettingRow(
                       title: '兼容设备', subtitle: '小米手环 ${pack.device.label}'),
                   const Divider(height: 1),

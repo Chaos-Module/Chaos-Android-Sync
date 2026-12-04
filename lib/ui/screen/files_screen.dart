@@ -18,7 +18,7 @@ import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
 import '../theme/motion.dart';
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 
@@ -220,7 +220,7 @@ class _FilesScreenState extends State<FilesScreen> {
   Widget build(BuildContext context) {
     final tone = ToneScope.of(context);
     final theme = Theme.of(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     final access = _session.access;
     final bool canWrite = access?.allows(CcPerm.write) ?? false;
     final bool canDelete = access?.allows(CcPerm.deleteRename) ?? false;
@@ -229,7 +229,7 @@ class _FilesScreenState extends State<FilesScreen> {
       children: [
         Row(
           children: [
-            AppIcon(AppIcons.folder, size: 18, color: apple ? tone.accent : tone.muted),
+            AppIcon(AppIcons.folder, size: 18, color: studio ? tone.accent : tone.muted),
             const SizedBox(width: 8),
             Expanded(
               child: Tooltip(
@@ -244,7 +244,7 @@ class _FilesScreenState extends State<FilesScreen> {
           ],
         ),
         const SizedBox(height: 6),
-        if (apple) const Divider(height: 1),
+        if (studio) const Divider(height: 1),
         Wrap(
           spacing: 4,
           runSpacing: 2,
@@ -290,7 +290,7 @@ class _FilesScreenState extends State<FilesScreen> {
         ),
       ],
       children: <Widget>[
-        apple
+        studio
             ? PaperCard(padding: const EdgeInsets.fromLTRB(14, 10, 14, 4), child: commandBar)
             : commandBar,
         if (_note case final note?)
@@ -332,7 +332,7 @@ class _FilesScreenState extends State<FilesScreen> {
                 )
               else
                 for (final (index, entry) in _entries!.indexed) ...[
-                  if (apple && index > 0) const Divider(indent: 38),
+                  if (studio && index > 0) const Divider(indent: 38),
                   _FileRow(
                     entry: entry,
                     busy: _busy,
@@ -345,11 +345,6 @@ class _FilesScreenState extends State<FilesScreen> {
                 ],
             ],
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '手环断开时会停止下载，已保存的文件会保留。',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
         ),
       ],
     );
@@ -400,7 +395,7 @@ class _FileNameDialogState extends State<_FileNameDialog> {
       decoration: InputDecoration(labelText: widget.label),
       onSubmitted: (_) => submit(),
     );
-    if (ApplePalette.isActive(context)) {
+    if (StudioPalette.isActive(context)) {
       return AppAlert(
         title: widget.title,
         content: field,
@@ -459,11 +454,11 @@ class _FileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     final hasActions = onDownload != null || onRename != null || onDelete != null;
     return InkWell(
       onTap: onOpen,
-      onLongPress: apple && hasActions && !busy ? () => _showActions(context) : null,
+      onLongPress: studio && hasActions && !busy ? () => _showActions(context) : null,
       borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
@@ -472,7 +467,7 @@ class _FileRow extends StatelessWidget {
             AppIcon(
               entry.isDir ? AppIcons.folder : AppIcons.file,
               size: 19,
-              color: apple && entry.isDir ? tone.accent : tone.muted,
+              color: studio && entry.isDir ? tone.accent : tone.muted,
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -498,13 +493,13 @@ class _FileRow extends StatelessWidget {
                 onPressed: busy ? null : onDownload,
                 icon: const AppIcon(AppIcons.download, size: 18),
               ),
-            if (apple && hasActions)
+            if (studio && hasActions)
               IconButton(
                 tooltip: '更多',
                 onPressed: busy ? null : () => _showActions(context),
                 icon: const AppIcon(Icons.more_horiz_rounded, size: 22),
               )
-            else if (!apple && (onRename != null || onDelete != null))
+            else if (!studio && (onRename != null || onDelete != null))
               PopupMenuButton<String>(
               enabled: !busy,
               tooltip: '更多',
@@ -514,7 +509,7 @@ class _FileRow extends StatelessWidget {
                 if (onDelete != null) const PopupMenuItem<String>(value: 'delete', child: Text('删除')),
               ],
             ),
-            if (apple && entry.isDir && onOpen != null)
+            if (studio && entry.isDir && onOpen != null)
               AppIcon(AppIcons.chevronRight, size: 20, color: tone.muted),
           ],
         ),

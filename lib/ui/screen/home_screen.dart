@@ -6,28 +6,18 @@ import '../../project/chaos_project.dart';
 import '../../project/project_actions.dart';
 import '../../project/project_store.dart';
 import '../chaos_app.dart';
-import '../component/app_controls.dart';
 import '../component/app_icons.dart';
 import '../component/feedback_banner.dart';
 import '../component/layout.dart';
 import '../component/maker_route.dart';
-import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
-import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 import 'beauty_pack_screen.dart';
 import 'font_screen.dart';
 import 'icon_screen.dart';
 
-/// 首页: 错峰入场的一列卡片。
-///
-/// 卡片数是 6 (两张制作卡 + 工程动作 + 美化包 + 连接手环 + 关于), 改数量要同步
-/// [_cardCount], 否则最后一块会提前入场。
-///
-/// 平板或横屏时改成两列: 一列铺满 1000 多逻辑像素的话, 一张卡横着长成一条,
-/// 读的时候眼睛要从左头扫到右头。两列之后版心仍然限宽居中。
 class HomeScreen extends StatefulWidget {
   const HomeScreen({required this.onOpen, super.key});
 
@@ -37,14 +27,14 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
-  static const int _cardCount = 6;
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   bool _openingPack = false;
   ActionFeedback? _notice;
 
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 420),
   );
 
   @override
@@ -61,10 +51,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   /// 字体页与图标页不进底栏 —— 四格留给每天都要看的入口, 这两件是一次性的活。
   /// 从卡片推进来, 页头给返回箭头。
-  void _push(BuildContext context, String label, Widget page, PageTone Function(BuildContext) tone) {
+  void _push(BuildContext context, String label, Widget page,
+      PageTone Function(BuildContext) tone) {
     final NavigatorState nav = Navigator.of(context);
     nav.push(
-      makerRoute(context,
+      makerRoute(
+        context,
         label: label,
         page: page,
         tone: tone,
@@ -76,160 +68,143 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final PageTone tone = ToneScope.of(context);
-    final apple = ApplePalette.isActive(context);
-    final ColorScheme s = theme.colorScheme;
-    final bool wide = Layout.isTwoColumn(context);
-    final grouped = apple && !wide;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final studio = StudioPalette.isActive(context);
+    final rail = Layout.isRail(context);
+    final gutter = rail ? Layout.railGutter : Layout.gutter;
 
-    final Widget fontCard = _BigCard(
-      index: 0,
-      controller: _c,
-      count: _cardCount,
-      title: '字体制作',
-      desc: '选字库、字集档与打包',
-      icon: AppIcons.font,
-      grouped: grouped,
-      tint: s.secondary,
-      onTap: () => _push(context, '字体制作', FontScreen(onClose: () => Navigator.of(context).pop()), TonePalette.font),
-    );
-
-    final Widget iconCard = _BigCard(
-      index: 1,
-      controller: _c,
-      count: _cardCount,
-      title: '图标制作',
-      desc: '机型、槽位与打包',
-      icon: AppIcons.iconPackActive,
-      grouped: grouped,
-      tint: s.tertiary,
-      onTap: () => _push(context, '图标制作', IconScreen(onClose: () => Navigator.of(context).pop()), TonePalette.icon),
-    );
-
-    final Widget deviceCard = _BigCard(
-      index: 4,
-      controller: _c,
-      count: _cardCount,
-      title: '连接手环',
-      desc: '配对、权限、文件与 NSH',
-      icon: AppIcons.device,
-      grouped: grouped,
-      tint: s.primary,
-      onTap: () => widget.onOpen(Dest.device),
-    );
-
-    final Widget aboutCard = _BigCard(
-      index: 5,
-      controller: _c,
-      count: _cardCount,
-      title: '关于同步器',
-      desc: '版本、固件与协议',
-      icon: AppIcons.info,
-      grouped: grouped,
-      tint: tone.muted,
-      onTap: () => _about(context),
-    );
-
-    final Widget smallRow = _SmallRow(
-      index: 2,
-      controller: _c,
-      count: _cardCount + 1,
-      children: <Widget>[
-        _SmallAction(
-          icon: AppIcons.openProject,
-          label: '打开工程',
-          onTap: () => _open(context),
-        ),
-        _SmallAction(
-          icon: AppIcons.saveProject,
-          label: '保存工程',
-          onTap: () => _save(context),
-        ),
-      ],
-    );
-
-    final Widget packCard = _BigCard(
-      index: 3,
-      controller: _c,
-      count: _cardCount,
-      title: '打开美化包',
-      desc: '打开 .chp，查看内容并同步到手环',
-      icon: AppIcons.build,
-      tint: s.secondary,
-      onTap: _openingPack ? () {} : () => _openBeautyPack(context),
-    );
-
-    Widget pair(Widget first, Widget second) {
-      if (wide) {
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(child: first),
-            const SizedBox(width: 14),
-            Expanded(child: second),
-          ],
-        );
-      }
-      final rows = Column(
-        children: [
-          first,
-          if (grouped) const Divider(indent: 66, endIndent: 16) else const SizedBox(height: 12),
-          second,
-        ],
-      );
-      return grouped ? PaperCard(padding: EdgeInsets.zero, child: rows) : rows;
-    }
-
-    final List<Widget> body = <Widget>[
-      pair(fontCard, iconCard),
-      const SizedBox(height: 12),
-      smallRow,
-      if (_notice case final notice?) ...[
-        const SizedBox(height: 12),
-        FeedbackBanner(notice),
-      ],
-      const SizedBox(height: 12),
-      packCard,
-      const SizedBox(height: 12),
-      pair(deviceCard, aboutCard),
-    ];
-
-    final bool rail = Layout.isRail(context);
-    final double gutter = rail ? Layout.railGutter : Layout.gutter;
     return Center(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: rail ? Layout.wideContent : Layout.maxContent),
+        constraints: BoxConstraints(
+            maxWidth: rail ? Layout.wideContent : Layout.maxContent),
         child: ListView(
-          // 侧栏模式没有底部胶囊, 不需要那 120dp 的避让。
-          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, rail ? 32 : 120),
-          children: <Widget>[
-            StaggerIn(
-              controller: _c,
-              index: 0,
-              count: _cardCount,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 14, 4, 18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
+          key: const PageStorageKey('home'),
+          padding: EdgeInsets.fromLTRB(gutter, 28, gutter, 24),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
                       'Chaos 同步器',
-                      style: theme.textTheme.headlineLarge?.copyWith(color: tone.onField),
+                      style: theme.textTheme.headlineLarge,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '制作字体和图标，直接同步到手环',
-                      style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted),
+                  ),
+                ),
+                if (studio) ...[
+                  const SizedBox(width: 12),
+                  Image.asset(
+                    'assets/brand/app_icon.png',
+                    width: 51,
+                    height: 51,
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 30),
+            _enter(
+              context,
+              0,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final font = _ToolTile(
+                    title: '字体制作',
+                    icon: AppIcons.font,
+                    tint: colors.secondary,
+                    fill: colors.secondaryContainer,
+                    onTap: () => _push(
+                      context,
+                      '字体制作',
+                      FontScreen(onClose: () => Navigator.of(context).pop()),
+                      TonePalette.font,
+                    ),
+                  );
+                  final icons = _ToolTile(
+                    title: '图标制作',
+                    icon: AppIcons.iconPackActive,
+                    tint: colors.tertiary,
+                    fill: colors.tertiaryContainer,
+                    onTap: () => _push(
+                      context,
+                      '图标制作',
+                      IconScreen(onClose: () => Navigator.of(context).pop()),
+                      TonePalette.icon,
+                    ),
+                  );
+                  final sideBySide = studio
+                      ? constraints.maxWidth >=
+                          MediaQuery.textScalerOf(context).scale(200)
+                      : Layout.isTwoColumn(context);
+                  return sideBySide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: font),
+                            const SizedBox(width: 12),
+                            Expanded(child: icons),
+                          ],
+                        )
+                      : Column(
+                          children: [font, const SizedBox(height: 12), icons]);
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+            _enter(
+              context,
+              1,
+              PaperCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Column(
+                  children: [
+                    _ActionRow(
+                      title: '打开工程',
+                      icon: AppIcons.openProject,
+                      onTap: () => _open(context),
+                    ),
+                    const Divider(indent: 32),
+                    _ActionRow(
+                      title: '保存工程',
+                      icon: AppIcons.saveProject,
+                      onTap: () => _save(context),
+                    ),
+                    const Divider(indent: 32),
+                    _ActionRow(
+                      title: '打开美化包',
+                      icon: AppIcons.build,
+                      onTap: () => _openBeautyPack(context),
                     ),
                   ],
                 ),
               ),
             ),
-            ...body,
+            if (_notice case final notice?) ...[
+              const SizedBox(height: 12),
+              FeedbackBanner(notice),
+            ],
+            const SizedBox(height: 16),
+            _enter(
+              context,
+              2,
+              _DeviceButton(onTap: () => widget.onOpen(Dest.device)),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _enter(BuildContext context, int index, Widget child) {
+    if (!animationsEnabled(context)) return child;
+    return EnterLayer(
+      t: EnterStep(_c, count: 3, stepMs: 46).of(index),
+      dy: 12,
+      child: child,
     );
   }
 
@@ -239,7 +214,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     try {
       final selected = await BeautySync.pick();
       if (!context.mounted || selected == null) return;
-      _push(context, '美化包', BeautyPackScreen(pack: selected.pack, fileName: selected.name), TonePalette.home);
+      _push(
+          context,
+          '美化包',
+          BeautyPackScreen(pack: selected.pack, fileName: selected.name),
+          TonePalette.home);
     } catch (error) {
       _showFeedback(ActionFeedback.error(BeautySync.readableError(error)));
     } finally {
@@ -255,7 +234,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       if (picked == null || !mounted) return;
       final (ChaosProject project, bool isProject, String name) = picked;
       store.apply(project, file: name);
-      _showFeedback(ActionFeedback.success('${isProject ? '已打开工程' : '已从投递包导入工程'}「$name」'));
+      _showFeedback(ActionFeedback.success(
+          '${isProject ? '已打开工程' : '已从投递包导入工程'}「$name」'));
     } catch (e) {
       _showFeedback(ActionFeedback.error('导入失败。$e'));
     }
@@ -281,172 +261,135 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void _showFeedback(ActionFeedback feedback) {
     if (mounted) setState(() => _notice = feedback);
   }
-
-  void _about(BuildContext context) {
-    showAppInfoSheet(
-      context,
-      (context) {
-        final PageTone tone = ToneScope.of(context);
-        final ThemeData theme = Theme.of(context);
-        return AppInfoSheet(
-          title: 'Chaos 同步器',
-          closeLabel: '知道了',
-          children: [
-            Text('版本 2.0.0', style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted)),
-            const SizedBox(height: 14),
-            const SettingRow(title: '兼容手环', subtitle: '小米手环 10 Pro / 9 Pro'),
-            const Divider(height: 1),
-            const SettingRow(title: '固件', subtitle: '3.101.043 · 3.1.187'),
-          ],
-        );
-      },
-    );
-  }
 }
 
-/// 并排两个小动作(打开/保存工程), 与上下的大卡共用错峰入场。
-class _SmallRow extends StatelessWidget {
-  const _SmallRow({
-    required this.index,
-    required this.controller,
-    required this.count,
-    required this.children,
+class _ToolTile extends StatelessWidget {
+  const _ToolTile({
+    required this.title,
+    required this.icon,
+    required this.tint,
+    required this.fill,
+    required this.onTap,
   });
 
-  final int index;
-  final int count;
-  final AnimationController controller;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final Widget row = Row(
-      children: <Widget>[
-        for (int i = 0; i < children.length; i++) ...<Widget>[
-          if (i > 0) const SizedBox(width: 12),
-          Expanded(child: children[i]),
-        ],
-      ],
-    );
-    if (!animationsEnabled(context)) return row;
-    return EnterLayer(
-      t: EnterStep(controller, count: count).of(index + 1),
-      dy: 26,
-      child: row,
-    );
-  }
-}
-
-class _SmallAction extends StatelessWidget {
-  const _SmallAction({required this.icon, required this.label, required this.onTap});
-
+  final String title;
   final IconData icon;
-  final String label;
+  final Color tint;
+  final Color fill;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final PageTone tone = ToneScope.of(context);
+    final theme = Theme.of(context);
+    final studio = StudioPalette.isActive(context);
+    final art = SizedBox.square(
+      dimension: studio ? 52 : 38,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: fill,
+          shape: const RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.all(Radius.circular(18)),
+          ),
+        ),
+        child: AppIcon(icon, size: studio ? 27 : 21, color: tint),
+      ),
+    );
+    final heading = Text(title, style: theme.textTheme.titleLarge);
     return PressScale(
       child: PaperCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         onTap: onTap,
-        child: Row(
-          children: <Widget>[
-            AppIcon(icon, size: 20, color: tone.muted),
-            const SizedBox(width: 10),
-            Flexible(child: Text(label, style: theme.textTheme.labelLarge)),
-          ],
-        ),
+        child: studio
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  art,
+                  const SizedBox(height: 21),
+                  Row(
+                    children: [
+                      Expanded(child: heading),
+                      const SizedBox(width: 3),
+                      AppIcon(
+                        AppIcons.chevronRight,
+                        size: 17,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  art,
+                  const SizedBox(width: 12),
+                  Expanded(child: heading),
+                  const AppIcon(AppIcons.chevronRight, size: 17),
+                ],
+              ),
       ),
     );
   }
 }
 
-class _BigCard extends StatefulWidget {
-  const _BigCard({
-    required this.index,
-    required this.count,
-    required this.controller,
-    required this.title,
-    required this.desc,
-    required this.icon,
-    required this.tint,
-    required this.onTap,
-    this.grouped = false,
-  });
+class _ActionRow extends StatelessWidget {
+  const _ActionRow(
+      {required this.title, required this.icon, required this.onTap});
 
-  final int index;
-  final int count;
-  final AnimationController controller;
   final String title;
-  final String desc;
   final IconData icon;
-  final Color tint;
   final VoidCallback onTap;
-  final bool grouped;
 
   @override
-  State<_BigCard> createState() => _BigCardState();
+  Widget build(BuildContext context) => SettingRow(
+        title: title,
+        leading: AppIcon(icon, size: 20),
+        trailing: AppIcon(
+          AppIcons.chevronRight,
+          size: 17,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        onTap: onTap,
+      );
 }
 
-class _BigCardState extends State<_BigCard> {
-  bool _down = false;
+class _DeviceButton extends StatelessWidget {
+  const _DeviceButton({required this.onTap});
+
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final PageTone tone = ToneScope.of(context);
-    final bool motion = animationsEnabled(context);
-    final apple = ApplePalette.isActive(context);
-
-    final padding = apple ? const EdgeInsets.symmetric(horizontal: 16, vertical: 15)
-        : const EdgeInsets.fromLTRB(18, 18, 16, 18);
-    final row = Row(
-          children: <Widget>[
-            Container(
-              width: apple ? 38 : 52,
-              height: apple ? 38 : 52,
-              decoration: BoxDecoration(
-                color: widget.tint.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(apple ? 10 : PaperPalette.shapeMd),
-              ),
-              child: AppIcon(widget.icon, color: widget.tint, size: apple ? 21 : 26),
+    final session = SessionScope.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final shape = StudioPalette.insetShape(StudioPalette.groupRadius, 6);
+    return PressScale(
+      child: Material(
+        color: colors.primary,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            child: Row(
+              children: [
+                AppIcon(AppIcons.device, size: 24, color: colors.onPrimary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    session.isReady ? '管理手环' : '连接手环',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(color: colors.onPrimary),
+                  ),
+                ),
+                AppIcon(AppIcons.chevronRight,
+                    size: 16, color: colors.onPrimary),
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(widget.title, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(widget.desc, style: theme.textTheme.bodySmall?.copyWith(color: tone.muted)),
-                ],
-              ),
-            ),
-            AppIcon(AppIcons.chevronRight, color: tone.muted, size: 22),
-          ],
+          ),
+        ),
+      ),
     );
-    if (widget.grouped) {
-      return InkWell(onTap: widget.onTap, child: Padding(padding: padding, child: row));
-    }
-    final Widget card = AnimatedScale(
-      scale: _down && motion ? 0.98 : 1,
-      duration: motion ? Duration(milliseconds: apple ? 110 : 160) : Duration.zero,
-      curve: Curves.easeOutCubic,
-      child: PaperCard(padding: padding, onTap: widget.onTap, child: row),
-    );
-
-    final Widget wrapped = GestureDetector(
-      onTapDown: motion ? (_) => setState(() => _down = true) : null,
-      onTapUp: motion ? (_) => setState(() => _down = false) : null,
-      onTapCancel: motion ? () => setState(() => _down = false) : null,
-      child: card,
-    );
-
-    if (!motion || apple) return wrapped;
-    final t = EnterStep(widget.controller, count: widget.count).of(widget.index + 1);
-    return EnterLayer(t: t, dy: 30, child: wrapped);
   }
 }

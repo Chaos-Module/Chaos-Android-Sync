@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'apple_palette.dart';
+import 'studio_palette.dart';
 
 /// 动效开关: 系统关掉了动画就别硬放。
 ///
@@ -11,7 +11,7 @@ bool animationsEnabled(BuildContext context) =>
 
 AnimationStyle? sheetAnimationStyle(BuildContext context) {
   if (!animationsEnabled(context)) return AnimationStyle.noAnimation;
-  if (!ApplePalette.isActive(context)) return null;
+  if (!StudioPalette.isActive(context)) return null;
   return const AnimationStyle(
     duration: Duration(milliseconds: 340),
     reverseDuration: Duration(milliseconds: 260),
@@ -20,7 +20,7 @@ AnimationStyle? sheetAnimationStyle(BuildContext context) {
 
 AnimationStyle? dialogAnimationStyle(BuildContext context) {
   if (!animationsEnabled(context)) return AnimationStyle.noAnimation;
-  if (!ApplePalette.isActive(context)) return null;
+  if (!StudioPalette.isActive(context)) return null;
   return const AnimationStyle(
     duration: Duration(milliseconds: 180),
     reverseDuration: Duration(milliseconds: 140),
@@ -103,15 +103,15 @@ class _PressScaleState extends State<PressScale> {
   @override
   Widget build(BuildContext context) {
     final bool live = widget.enabled && animationsEnabled(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     return GestureDetector(
       onTapDown: live ? (_) => setState(() => _down = true) : null,
       onTapCancel: live ? () => setState(() => _down = false) : null,
       onTapUp: live ? (_) => setState(() => _down = false) : null,
       child: AnimatedScale(
-        scale: _down && live ? (apple ? 0.98 : widget.scale) : 1,
+        scale: _down && live ? (studio ? 0.98 : widget.scale) : 1,
         duration:
-            live ? Duration(milliseconds: apple ? 110 : 140) : Duration.zero,
+            live ? Duration(milliseconds: studio ? 110 : 140) : Duration.zero,
         curve: Curves.easeOutCubic,
         child: widget.child,
       ),
@@ -133,14 +133,14 @@ class TweenNumber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     if (!animationsEnabled(context))
       return Text(value, style: style, textAlign: align);
     return AnimatedSwitcher(
-      duration: Duration(milliseconds: apple ? 150 : 220),
+      duration: Duration(milliseconds: studio ? 150 : 220),
       transitionBuilder: (child, anim) => FadeTransition(
         opacity: anim,
-        child: apple
+        child: studio
             ? child
             : SlideTransition(
                 position: Tween(begin: const Offset(0, 0.35), end: Offset.zero)

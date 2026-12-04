@@ -459,7 +459,6 @@ class _FontScreenState extends State<FontScreen> {
     final String? syncReason = _syncUnavailableReason(SessionScope.of(context));
     return MakerScaffold(
       title: '字体制作',
-      subtitle: '选字库、字集档，预览后同步或导出',
       leading: BackChevron(onTap: widget.onClose),
       navReserve: false,
       bottomBar: AppButton(
@@ -544,7 +543,7 @@ class _FontScreenState extends State<FontScreen> {
                 controller: _label,
                 decoration: InputDecoration(
                   labelText: '短名',
-                  helperText: '手环上显示的名字，最多 4 个汉字',
+                  helperText: '最多 4 个汉字',
                   errorText: _labelProblem,
                 ),
                 onChanged: (_) {
@@ -559,7 +558,6 @@ class _FontScreenState extends State<FontScreen> {
                 controller: _packName,
                 decoration: const InputDecoration(
                   labelText: '兼容包名',
-                  helperText: '兼容 .bin 在表盘列表里的名字',
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -568,7 +566,6 @@ class _FontScreenState extends State<FontScreen> {
                 controller: _title,
                 decoration: InputDecoration(
                   labelText: '兼容包标题',
-                  helperText: '兼容 .bin 表盘内的标题行',
                   errorText: _titleProblem,
                   counterText: '${TitleText.width(_titleText)}/16 半角',
                 ),
@@ -603,13 +600,11 @@ class _FontScreenState extends State<FontScreen> {
                 value: _normalize,
                 onChanged: _busy ? null : (bool v) => _updateSubsetOptions(() => _normalize = v),
                 title: '归一化垂直度量',
-                subtitle: '行高与基线对齐',
               ),
               SettingToggle(
                 value: _preserve,
                 onChanged: _busy ? null : (bool v) => _updateSubsetOptions(() => _preserve = v),
                 title: '保留原始字节',
-                subtitle: '保留原始字重与行高',
               ),
               Align(
                 alignment: Alignment.centerLeft,

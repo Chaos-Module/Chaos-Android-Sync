@@ -16,7 +16,7 @@ import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 
 /// 真终端界面: 一段滚动的输出 + 一行命令输入。
 ///
@@ -254,8 +254,8 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final tone = ToneScope.of(context);
     final theme = Theme.of(context);
-    final apple = ApplePalette.isActive(context);
-    final terminalBackground = apple ? const Color(0xFF151518) : const Color(0xFF16150F);
+    final studio = StudioPalette.isActive(context);
+    final terminalBackground = studio ? const Color(0xFF151518) : const Color(0xFF16150F);
     final status = _status;
     final running = status?.running ?? false;
     final phase = status == null
@@ -327,7 +327,7 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
           constraints: const BoxConstraints(minHeight: 240),
           decoration: BoxDecoration(
             color: terminalBackground,
-            borderRadius: BorderRadius.circular(apple ? 20 : PaperPalette.shapeMd),
+            borderRadius: BorderRadius.circular(studio ? 20 : PaperPalette.shapeMd),
           ),
           child: SingleChildScrollView(
             controller: _scroll,

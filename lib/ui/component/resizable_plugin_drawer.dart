@@ -2,12 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import 'feedback_banner.dart';
-import 'glass_surface.dart';
+import 'solid_surface.dart';
 
 class ResizablePluginDrawer extends StatefulWidget {
   const ResizablePluginDrawer({
@@ -39,33 +38,8 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final handleColor = Theme.of(context).colorScheme.onSurfaceVariant;
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     final motion = animationsEnabled(context);
-    if (apple && motion) {
-      return PopScope<ActionFeedback>(
-        canPop: widget.canClose,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            GlassModalSheet(
-              halfSize: 0.60,
-              peekSize: screenHeight * 0.4,
-              bottomBorderRadius: ApplePalette.sheetRadius,
-              mode: GlassSheetMode.persistent,
-              detents: const {
-                GlassSheetDetent.small,
-                GlassSheetDetent.medium,
-                GlassSheetDetent.large
-              },
-              dismissible: false,
-              settings: appGlassSettings(context, panel: true),
-              padding: EdgeInsets.zero,
-              child: widget.builder(context, const SizedBox.shrink()),
-            ),
-          ],
-        ),
-      );
-    }
     return PopScope<ActionFeedback>(
       canPop: widget.canClose,
       child: LayoutBuilder(
@@ -87,11 +61,11 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
                 (screenHeight * 0.6).clamp(minHeight, maxHeight),
                 maxHeight,
               }.toList();
-              final higher = apple
+              final higher = studio
                   ? detents.where((value) => value - height > 1).firstOrNull ??
                       maxHeight
                   : math.min(height + step, maxHeight);
-              final lower = apple
+              final lower = studio
                   ? detents.reversed
                           .where((value) => height - value > 1)
                           .firstOrNull ??
@@ -103,7 +77,7 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
 
               void settle(double pixels, [double velocity = 0]) {
                 final target = pixels / screenHeight;
-                if (!apple || !motion) {
+                if (!studio || !motion) {
                   _heightFraction.value = target;
                   return;
                 }
@@ -121,7 +95,7 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
                 height: height,
                 child: _surface(
                     context,
-                    apple,
+                    studio,
                     widget.builder(
                       context,
                       Semantics(
@@ -145,7 +119,7 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
                                     .clamp(minHeight, maxHeight) /
                                 screenHeight;
                           },
-                          onVerticalDragEnd: apple
+                          onVerticalDragEnd: studio
                               ? (details) {
                                   final velocity =
                                       -(details.primaryVelocity ?? 0);
@@ -162,7 +136,7 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
                               : null,
                           child: SizedBox(
                             width: double.infinity,
-                            height: apple ? 44 : 32,
+                            height: studio ? 44 : 32,
                             child: Center(
                               child: Container(
                                 width: 36,
@@ -185,13 +159,12 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
     );
   }
 
-  Widget _surface(BuildContext context, bool apple, Widget child) {
-    if (!apple) return child;
+  Widget _surface(BuildContext context, bool studio, Widget child) {
+    if (!studio) return child;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-      child: GlassSurface(
-        shape: ApplePalette.sheetShape,
-        panel: true,
+      child: SolidSurface(
+        shape: StudioPalette.sheetShape,
         child: child,
       ),
     );

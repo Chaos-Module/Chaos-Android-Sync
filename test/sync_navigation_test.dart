@@ -1,9 +1,7 @@
-import 'package:chaos_bandpack/ui/component/nav_capsule.dart';
-import 'package:chaos_bandpack/ui/theme/apple_palette.dart';
-import 'package:chaos_bandpack/ui/theme/tone.dart';
+import 'package:chaos_bandpack/ui/component/sync_navigation.dart';
+import 'package:chaos_bandpack/ui/theme/studio_palette.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 const _items = <NavItem>[
   (label: '首页', icon: Icons.home_outlined, activeIcon: Icons.home),
@@ -27,18 +25,17 @@ Future<void> _show(
 }) async {
   var selected = 0;
   await tester.pumpWidget(MaterialApp(
-    theme: ApplePalette.theme(Brightness.light, highContrast: highContrast),
+    theme: StudioPalette.theme(Brightness.light, highContrast: highContrast),
     home: MediaQuery(
       data: MediaQueryData(
           disableAnimations: reduceMotion, highContrast: highContrast),
       child: StatefulBuilder(builder: (context, update) {
         return Scaffold(
             body: Center(
-                child: NavCapsule(
+                child: SyncNavigation(
           items: _items,
           index: selected,
           labels: labels,
-          tone: TonePalette.home(context),
           onSelect: (index) => update(() {
             changes.add(index);
             selected = index;
@@ -51,24 +48,18 @@ Future<void> _show(
 }
 
 void main() {
-  testWidgets('库底栏在松手后更新已选页签', (tester) async {
+  testWidgets('实色底栏在松手后切换选中项', (tester) async {
     final changes = <int>[];
     await _show(tester, changes);
-    final bar = find.byType(GlassTabBar);
-    expect(tester.widget<GlassTabBar>(bar).selectedIndex, 0);
-    final start = tester.getCenter(_tab('首页'));
-    final end = tester.getCenter(_tab('设置'));
-    final touch = await tester.startGesture(start);
-    await tester.pump(const Duration(milliseconds: 140));
-    await touch.moveBy((end - start) / 2);
-    await tester.pump(const Duration(milliseconds: 30));
-    await touch.moveBy((end - start) / 2);
-    await tester.pump(const Duration(milliseconds: 180));
+    final bar = find.byType(SyncNavigation);
+    expect(tester.widget<SyncNavigation>(bar).index, 0);
+    final touch = await tester.startGesture(tester.getCenter(_tab('设置')));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(changes, isEmpty);
     await touch.up();
     await tester.pumpAndSettle();
     expect(changes, [2]);
-    expect(tester.widget<GlassTabBar>(bar).selectedIndex, 2);
+    expect(tester.widget<SyncNavigation>(bar).index, 2);
     expect(tester.takeException(), isNull);
   });
 
@@ -77,8 +68,7 @@ void main() {
     await _show(tester, changes,
         reduceMotion: true, highContrast: true, labels: false);
     expect(find.text('设备'), findsNothing);
-    expect(find.byType(GlassTabBar), findsNothing);
-    expect(find.byType(PaperNavCapsule), findsOneWidget);
+    expect(find.byType(SyncNavigation), findsOneWidget);
     await tester.tap(_tab('设备'));
     await tester.pump();
     expect(changes, [3]);
@@ -96,7 +86,6 @@ void main() {
     await touch.cancel();
     await tester.pumpAndSettle();
     expect(changes, isEmpty);
-    expect(
-        tester.widget<GlassTabBar>(find.byType(GlassTabBar)).selectedIndex, 0);
+    expect(tester.widget<SyncNavigation>(find.byType(SyncNavigation)).index, 0);
   });
 }

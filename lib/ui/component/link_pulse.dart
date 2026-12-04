@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
+import 'app_controls.dart';
 import 'app_icons.dart';
 
 /// 连接状态徽记：一条蓝牙链路正在"接通"的视觉隐喻。
@@ -53,7 +53,7 @@ class _LinkPulseState extends State<LinkPulse> with SingleTickerProviderStateMix
 
   void _sync() {
     final bool live = animationsEnabled(context);
-    if (!live || ApplePalette.isActive(context)) {
+    if (!live || StudioPalette.isActive(context)) {
       _c.stop();
       _c.value = widget.active ? 1 : 0;
       return;
@@ -81,7 +81,7 @@ class _LinkPulseState extends State<LinkPulse> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     final PageTone tone = ToneScope.of(context);
     final Color glow = widget.active ? const Color(0xFF30A46C) : tone.deep;
-    if (ApplePalette.isActive(context)) {
+    if (StudioPalette.isActive(context)) {
       return SizedBox.square(
         dimension: widget.size,
         child: Center(
@@ -90,7 +90,7 @@ class _LinkPulseState extends State<LinkPulse> with SingleTickerProviderStateMix
             backgroundColor: glow.withValues(alpha: 0.12),
             foregroundColor: glow,
             child: widget.busy
-                ? CupertinoActivityIndicator(radius: 11, animating: animationsEnabled(context))
+                ? const AppActivityIndicator(size: 22)
                 : AppIcon(widget.active ? Icons.bluetooth_connected : Icons.bluetooth, size: 23),
           ),
         ),

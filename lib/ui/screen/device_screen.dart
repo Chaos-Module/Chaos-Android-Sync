@@ -18,7 +18,7 @@ import '../component/app_controls.dart';
 import '../component/feedback_banner.dart';
 import '../component/link_pulse.dart';
 import '../component/maker_route.dart';
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../../project/project_store.dart';
 import '../../chaos/beauty_sync.dart';
@@ -145,7 +145,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final PageTone tone = ToneScope.of(context);
     return MakerScaffold(
       title: '设备',
-      subtitle: _subtitle(),
       actions: <Widget>[
         if (_ready)
           IconButton(
@@ -170,17 +169,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
     );
   }
 
-  String _subtitle() => _session.releasing
-      ? '正在释放旧连接…'
-      : switch (_session.state) {
-        LinkState.idle => _session.adapter == 'on' ? '选择一台已配对的手环' : '蓝牙不可用',
-        LinkState.scanning => '正在读已配对设备…',
-        LinkState.connecting => _session.canceling ? '正在取消…' : '正在打开蓝牙串口…',
-        LinkState.handshaking => _session.canceling ? '正在取消…' : '正在等待手环握手…',
-        LinkState.ready => _session.connected?.name ?? '已连接',
-        LinkState.failed => '未连接',
-      };
-
   Widget _linkCard(PageTone tone) {
     final bool ready = _ready;
     final bool searching = _session.searching;
@@ -191,7 +179,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
         ? _session.reconnectDevice
         : null;
     final bool canCancel = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows && _session.isConnecting;
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     return PaperCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,11 +199,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
                   children: <Widget>[
                     AnimatedSwitcher(
                       duration: animationsEnabled(context)
-                          ? Duration(milliseconds: ApplePalette.isActive(context) ? 150 : 260)
+                          ? Duration(milliseconds: StudioPalette.isActive(context) ? 150 : 260)
                           : Duration.zero,
                       transitionBuilder: (child, anim) => FadeTransition(
                         opacity: anim,
-                        child: ApplePalette.isActive(context) ? child : SlideTransition(
+                        child: StudioPalette.isActive(context) ? child : SlideTransition(
                           position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(anim),
                           child: child,
                         ),
@@ -231,14 +219,20 @@ class _DeviceScreenState extends State<DeviceScreen> {
                     const SizedBox(height: 4),
                     _StatusBadge(
                       label: ready
-                          ? '已握手'
-                          : _session.isConnecting
-                              ? '正在接通'
-                              : searching
-                                  ? '正在搜索'
-                                  : reconnect != null
-                                      ? '连接已断开'
-                                      : '待连接',
+                          ? '已连接'
+                          : releasing
+                              ? '正在释放旧连接…'
+                              : _session.canceling
+                                  ? '正在取消…'
+                                  : searching
+                                      ? '正在搜索…'
+                                      : switch (_session.state) {
+                                          LinkState.scanning => '正在读取配对设备…',
+                                          LinkState.connecting => '正在连接…',
+                                          LinkState.handshaking => '等待手环确认…',
+                                          LinkState.failed => '未连接',
+                                          _ => _session.adapter == 'on' ? '待连接' : '蓝牙不可用',
+                                        },
                       color: ready
                           ? const Color(0xFF30A46C)
                           : _session.state == LinkState.failed
@@ -278,14 +272,14 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 label: Text(_session.adapter == 'on' ? '重新读取已配对' : '检查蓝牙'),
               ),
             ),
-          if (apple && _session.devices.isNotEmpty) ...[
+          if (studio && _session.devices.isNotEmpty) ...[
             const SizedBox(height: 8),
             const SectionLabel('已配对设备'),
           ],
           for (final (index, d) in _session.devices.indexed) ...[
-            if (apple && index > 0) const Divider(indent: 32),
+            if (studio && index > 0) const Divider(indent: 32),
             SettingRow(
-              leading: apple ? AppIcon(AppIcons.device, size: 20, color: tone.accent) : null,
+              leading: studio ? AppIcon(AppIcons.device, size: 20, color: tone.accent) : null,
               title: d.name,
               subtitle: d.address,
               onTap: locked || ready ? null : () => _connect(d),
@@ -298,11 +292,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
             const SizedBox(height: 6),
             _searchBlock(tone, searching: searching, locked: locked),
           ],
-          if (ready)
-            Text(
-              '块 ${_session.engine?.chunk ?? 0} B · 窗口 ${_session.hello?.window ?? 0} · 路径上限 ${_session.hello?.maxPath ?? 0}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
-            ),
         ],
       ),
     );
@@ -339,7 +328,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '大约十秒。手环那边先打开 ChaosConnect, 点「发起蓝牙配对」, 它才会对外应答。',
+              '请在手环的 ChaosConnect 中点「发起蓝牙配对」。',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
           ),
@@ -347,7 +336,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '附近没有搜到新设备。手环要停在 ChaosConnect 的配对页才会应答; 已经配过对的直接在上面那一栏点它。',
+              '附近没有搜到新设备。请确认手环停在配对页。',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
           ),
@@ -516,10 +505,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
         children: <Widget>[
           const SectionLabel('文件'),
           const SizedBox(height: 2),
-          Text(
-            canRead ? '浏览、下载、上传、改名和删除手环上的文件' : '手环没给读取权限, 到 ChaosConnect 的 Android 端权限里打开',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
-          ),
+          if (!canRead)
+            Text(
+              '请在手环的 ChaosConnect 中授予读取权限。',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tone.muted),
+            ),
           if (_notes[_DeviceAction.files] case final note?)
             Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
           const SizedBox(height: 12),
@@ -564,12 +554,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
         children: <Widget>[
           const SectionLabel('安装资源包'),
           const SizedBox(height: 2),
-          Text(
-            supported
-                ? '选一份 .chp 美化包, 手环确认后安装到空闲槽位'
-                : '这份固件不支持资源直传, 可用旧版 .bin 投递表盘',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
-          ),
+          if (!supported)
+            Text(
+              '当前固件需通过 .bin 表盘投递。',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tone.muted),
+            ),
           if (_notes[_DeviceAction.install] case final note?)
             Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
           _operationProgress(_DeviceAction.install),
@@ -780,12 +769,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
         children: <Widget>[
           const SectionLabel('NSH 终端'),
           const SizedBox(height: 2),
-          Text(
-            hasNsh
-                ? (status?.running == true ? '会话运行中，进入终端继续操作' : '可以在手环上执行系统命令')
-                : '需要先开 NSH 权限位(设备侧 /data/chaos/connect-android.cfg)',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
-          ),
+          if (!hasNsh || status?.running == true)
+            Text(
+              hasNsh ? '会话运行中' : '请在手环上授予 NSH 权限。',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tone.muted),
+            ),
           if (_notes[_DeviceAction.nsh] case final note?)
             Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
           const SizedBox(height: 12),
@@ -831,9 +819,9 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final motion = animationsEnabled(context);
-    final apple = ApplePalette.isActive(context);
+    final studio = StudioPalette.isActive(context);
     return AnimatedContainer(
-      duration: motion && !apple ? const Duration(milliseconds: 240) : Duration.zero,
+      duration: motion && !studio ? const Duration(milliseconds: 240) : Duration.zero,
       curve: Curves.easeOut,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
@@ -850,7 +838,7 @@ class _StatusBadge extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           AnimatedSwitcher(
-            duration: motion ? Duration(milliseconds: apple ? 150 : 200) : Duration.zero,
+            duration: motion ? Duration(milliseconds: studio ? 150 : 200) : Duration.zero,
             child: Text(
               label,
               key: ValueKey<String>(label),

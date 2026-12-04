@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/apple_palette.dart';
+import '../theme/studio_palette.dart';
 import '../theme/paper_palette.dart';
 import 'app_icons.dart';
 
@@ -56,8 +56,8 @@ class FeedbackBanner extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: ShapeDecoration(
           color: background,
-          shape: ApplePalette.isActive(context)
-              ? ApplePalette.insetShape(ApplePalette.groupRadius, 8)
+          shape: StudioPalette.isActive(context)
+              ? StudioPalette.insetShape(StudioPalette.groupRadius, 8)
               : const RoundedRectangleBorder(
                   borderRadius:
                       BorderRadius.all(Radius.circular(PaperPalette.shapeMd)),
