@@ -32,6 +32,7 @@ class FakeDevice {
   int? officialPluginCatalogLevel;
   bool androidSeen = false;
   bool denyWrite = false;
+  void Function(String path)? onFileRenamed;
 
   /// 客户端发来的操作码, 按顺序记录。
   final List<int> ops = <int>[];
@@ -131,6 +132,16 @@ class FakeDevice {
         final r = _stat(f.payload);
         status = r.$1;
         out = r.$2;
+      case CcOp.rename:
+        final from = _pathOf(f.payload);
+        final to = _pathOf(Uint8List.sublistView(f.payload, _pathLen(f.payload) + 2));
+        final bytes = files.remove(from);
+        if (bytes == null) {
+          status = CcStatus.notFound;
+        } else {
+          files[to] = bytes;
+          onFileRenamed?.call(to);
+        }
       case CcOp.openRead:
         final data = files[_pathOf(f.payload)];
         if (data == null) {

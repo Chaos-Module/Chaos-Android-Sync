@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../protocol/cc_client.dart';
 import '../protocol/ops.dart';
+import 'core_module_delivery.dart';
 import 'delivery.dart';
 import 'file_engine.dart';
 import 'spp_transport.dart';
@@ -81,6 +82,10 @@ class ChaosSession extends ChangeNotifier {
   BandDevice? get reconnectDevice => _lastDevice;
   bool get releasing => _disconnecting != null;
   FileEngine? get engine => _engine;
+  CoreModuleDelivery? get coreModuleDelivery {
+    final engine = _engine;
+    return isReady && !releasing && engine != null ? CoreModuleDelivery.forEngine(engine) : null;
+  }
   DeliveryClient? get delivery => _delivery;
   NshClient? get nsh => _nsh;
   CcHello? get hello => _hello;

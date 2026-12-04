@@ -32,3 +32,13 @@ flutter test test/plugin_install_sheet_test.dart test/official_plugins_test.dart
 ```
 
 实际蓝牙速度、第三方文档提供方与不同屏幕尺寸的交互仍需真机覆盖。
+
+## 重写版 Core 实验投递
+
+`ChaosSession.coreModuleDelivery` 为已连接的会话提供实验客户端。`CoreModuleCatalog.fromBuildReport` 读取重写版 Core 的 `p2_probe` 清单。调用 `enable` 时传入清单中的模块条目和同次构建生成的文件。客户端先检查长度和 SHA-256，再查询手环状态并通过文件引擎传输，进度沿用文件传输回调。调用 `disable` 等待手环确认停用并清理部署文件，之后的启用会重新发送完整文件。
+
+请求先写临时文件再重命名发布，按 token 校对结果。过期结果会被忽略。运行中只允许一条 Core 请求，连接读写错误和超时由调用界面处理。当前客户端通过 CCN1 回环测试，后续接入插件管理界面并在实机验证。
+
+```sh
+flutter test test/core_module_delivery_test.dart test/plugin_sync_test.dart
+```
