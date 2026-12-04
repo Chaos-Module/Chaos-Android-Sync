@@ -11,6 +11,7 @@ import '../component/layout.dart';
 import '../component/maker_route.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
+import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
@@ -60,7 +61,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void _push(BuildContext context, String label, Widget page, PageTone Function(BuildContext) tone) {
     final NavigatorState nav = Navigator.of(context);
     nav.push(
-      makerRoute(
+      makerRoute(context,
         label: label,
         page: page,
         tone: tone,
@@ -74,8 +75,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PageTone tone = ToneScope.of(context);
+    final apple = ApplePalette.isActive(context);
     final ColorScheme s = theme.colorScheme;
     final bool wide = Layout.isTwoColumn(context);
+    final grouped = apple && !wide;
 
     final Widget fontCard = _BigCard(
       index: 0,
@@ -84,6 +87,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       title: '字体制作',
       desc: '选字库、字集档与打包',
       icon: AppIcons.font,
+      grouped: grouped,
       tint: s.secondary,
       onTap: () => _push(context, '字体制作', FontScreen(onClose: () => Navigator.of(context).pop()), TonePalette.font),
     );
@@ -95,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       title: '图标制作',
       desc: '机型、槽位与打包',
       icon: AppIcons.iconPackActive,
+      grouped: grouped,
       tint: s.tertiary,
       onTap: () => _push(context, '图标制作', IconScreen(onClose: () => Navigator.of(context).pop()), TonePalette.icon),
     );
@@ -106,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       title: '连接手环',
       desc: '配对、权限、文件与 NSH',
       icon: AppIcons.device,
+      grouped: grouped,
       tint: s.primary,
       onTap: () => widget.onOpen(Dest.device),
     );
@@ -117,6 +123,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       title: '关于同步器',
       desc: '版本、固件与协议',
       icon: AppIcons.info,
+      grouped: grouped,
       tint: tone.muted,
       onTap: () => _about(context),
     );
@@ -150,32 +157,35 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       onTap: _openingPack ? () {} : () => _openBeautyPack(context),
     );
 
-    final List<Widget> body = <Widget>[
-      if (wide)
-        Row(
+    Widget pair(Widget first, Widget second) {
+      if (wide) {
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Expanded(child: fontCard),
+            Expanded(child: first),
             const SizedBox(width: 14),
-            Expanded(child: iconCard),
+            Expanded(child: second),
           ],
-        )
-      else ...<Widget>[fontCard, const SizedBox(height: 12), iconCard],
+        );
+      }
+      final rows = Column(
+        children: [
+          first,
+          if (grouped) const Divider(indent: 66, endIndent: 16) else const SizedBox(height: 12),
+          second,
+        ],
+      );
+      return grouped ? PaperCard(padding: EdgeInsets.zero, child: rows) : rows;
+    }
+
+    final List<Widget> body = <Widget>[
+      pair(fontCard, iconCard),
       const SizedBox(height: 12),
       smallRow,
       const SizedBox(height: 12),
       packCard,
       const SizedBox(height: 12),
-      if (wide)
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(child: deviceCard),
-            const SizedBox(width: 14),
-            Expanded(child: aboutCard),
-          ],
-        )
-      else ...<Widget>[deviceCard, const SizedBox(height: 12), aboutCard],
+      pair(deviceCard, aboutCard),
     ];
 
     final bool rail = Layout.isRail(context);
@@ -198,7 +208,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   children: <Widget>[
                     Text(
                       'Chaos 同步器',
-                      style: theme.textTheme.headlineMedium?.copyWith(color: tone.onField),
+                      style: (apple ? theme.textTheme.headlineLarge : theme.textTheme.headlineMedium)
+                          ?.copyWith(color: tone.onField),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -270,6 +281,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void _about(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: sheetAnimationStyle(context),
       backgroundColor: Colors.transparent,
       builder: (context) {
         final PageTone tone = ToneScope.of(context);
@@ -360,7 +372,7 @@ class _SmallAction extends StatelessWidget {
           children: <Widget>[
             Icon(icon, size: 20, color: tone.muted),
             const SizedBox(width: 10),
-            Text(label, style: theme.textTheme.labelLarge),
+            Flexible(child: Text(label, style: theme.textTheme.labelLarge)),
           ],
         ),
       ),
@@ -378,6 +390,7 @@ class _BigCard extends StatefulWidget {
     required this.icon,
     required this.tint,
     required this.onTap,
+    this.grouped = false,
   });
 
   final int index;
@@ -388,6 +401,7 @@ class _BigCard extends StatefulWidget {
   final IconData icon;
   final Color tint;
   final VoidCallback onTap;
+  final bool grouped;
 
   @override
   State<_BigCard> createState() => _BigCardState();
@@ -401,42 +415,43 @@ class _BigCardState extends State<_BigCard> {
     final ThemeData theme = Theme.of(context);
     final PageTone tone = ToneScope.of(context);
     final bool motion = animationsEnabled(context);
-    final Animation<double> t = EnterStep(widget.controller, count: widget.count).of(widget.index + 1);
+    final apple = ApplePalette.isActive(context);
 
-    final Widget card = AnimatedScale(
-      scale: _down && motion ? 0.98 : 1,
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOutCubic,
-      child: PaperCard(
-        padding: const EdgeInsets.fromLTRB(18, 18, 16, 18),
-        tint: widget.tint,
-        onTap: widget.onTap,
-        child: Row(
+    final padding = apple ? const EdgeInsets.symmetric(horizontal: 16, vertical: 15)
+        : const EdgeInsets.fromLTRB(18, 18, 16, 18);
+    final row = Row(
           children: <Widget>[
             Container(
-              width: 52,
-              height: 52,
+              width: apple ? 38 : 52,
+              height: apple ? 38 : 52,
               decoration: BoxDecoration(
                 color: widget.tint.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(PaperPalette.shapeMd),
+                borderRadius: BorderRadius.circular(apple ? 10 : PaperPalette.shapeMd),
               ),
-              child: Icon(widget.icon, color: widget.tint, size: 26),
+              child: Icon(widget.icon, color: widget.tint, size: apple ? 21 : 26),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(widget.title, style: theme.textTheme.titleLarge),
+                  Text(widget.title, style: apple ? theme.textTheme.titleMedium : theme.textTheme.titleLarge),
                   const SizedBox(height: 4),
                   Text(widget.desc, style: theme.textTheme.bodySmall?.copyWith(color: tone.muted)),
                 ],
               ),
             ),
-            Icon(AppIcons.chevronRight, color: tone.muted, size: 22),
+            Icon(apple ? Icons.chevron_right_rounded : AppIcons.chevronRight, color: tone.muted, size: 22),
           ],
-        ),
-      ),
+    );
+    if (widget.grouped) {
+      return InkWell(onTap: widget.onTap, child: Padding(padding: padding, child: row));
+    }
+    final Widget card = AnimatedScale(
+      scale: _down && motion ? 0.98 : 1,
+      duration: motion ? Duration(milliseconds: apple ? 110 : 160) : Duration.zero,
+      curve: Curves.easeOutCubic,
+      child: PaperCard(padding: padding, onTap: widget.onTap, child: row),
     );
 
     final Widget wrapped = GestureDetector(
@@ -446,7 +461,8 @@ class _BigCardState extends State<_BigCard> {
       child: card,
     );
 
-    if (!motion) return wrapped;
+    if (!motion || apple) return wrapped;
+    final t = EnterStep(widget.controller, count: widget.count).of(widget.index + 1);
     return EnterLayer(t: t, dy: 30, child: wrapped);
   }
 }

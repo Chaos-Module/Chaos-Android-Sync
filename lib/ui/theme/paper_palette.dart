@@ -39,9 +39,9 @@ abstract final class PaperPalette {
     borderRadius: BorderRadius.all(Radius.circular(shapeLg)),
   );
 
-  static ThemeData theme(Brightness brightness) {
+  static ThemeData theme(Brightness brightness, {ColorScheme? colors}) {
     final bool dark = brightness == Brightness.dark;
-    final ColorScheme scheme = dark ? _darkScheme : _lightScheme;
+    final ColorScheme scheme = colors ?? (dark ? _darkScheme : _lightScheme);
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,

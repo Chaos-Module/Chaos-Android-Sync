@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../chaos/core_module_delivery.dart';
 import '../../protocol/cc_client.dart';
+import '../theme/apple_palette.dart';
+import '../theme/motion.dart';
 import 'feedback_banner.dart';
 import 'resizable_plugin_drawer.dart';
 
@@ -138,6 +140,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     final matchesWatch = _compatibleIds.contains(id);
     final confirmed = await showDialog<bool>(
       context: context,
+      animationStyle: dialogAnimationStyle(context),
       builder: (dialog) => AlertDialog(
         title: Text('移除「${module.name}」'),
         content: Text(
@@ -445,6 +448,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   }
 
   Widget _tile(String id, bool available) {
+    final theme = Theme.of(context);
+    final apple = ApplePalette.isActive(context);
     final module = _modules[id];
     final approved = widget.watchIds.contains(id);
     final compatible = _compatibleIds.contains(id);
@@ -455,30 +460,55 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       approved ? _statusLabel(state) : '更新手环或同步器后可用',
       if (approved && !compatible) '手机没有匹配的模块包',
     ].join(' · ');
+    final title = Text(version == null || version.isEmpty
+        ? _name(id)
+        : '${_name(id)} $version');
+    final selected = _selected.contains(id);
+    final canSelect = !_running &&
+        !_importing &&
+        available &&
+        (_canEnable(id) || _canDisable(id));
+    final action = !_running && !_importing && available
+        ? _rowAction(id, module, state, compatible)
+        : null;
+    void select(bool? checked) => setState(() {
+          if (checked == true) {
+            _selected.add(id);
+          } else {
+            _selected.remove(id);
+          }
+        });
+    if (apple) {
+      return Semantics(
+        key: ValueKey(id),
+        checked: selected,
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: title,
+          subtitle: Text(description),
+          minVerticalPadding: 12,
+          leading: Icon(
+            selected
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked,
+            color: selected
+                ? theme.colorScheme.primary
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+          trailing: action,
+          onTap: canSelect ? () => select(!selected) : null,
+        ),
+      );
+    }
     return CheckboxListTile(
       key: ValueKey(id),
       controlAffinity: ListTileControlAffinity.leading,
       contentPadding: EdgeInsets.zero,
-      title: Text(version == null || version.isEmpty
-          ? _name(id)
-          : '${_name(id)} $version'),
+      title: title,
       subtitle: Text(description),
-      secondary: !_running && !_importing && available
-          ? _rowAction(id, module, state, compatible)
-          : null,
-      value: _selected.contains(id),
-      onChanged: _running ||
-              _importing ||
-              !available ||
-              !(_canEnable(id) || _canDisable(id))
-          ? null
-          : (checked) => setState(() {
-                if (checked == true) {
-                  _selected.add(id);
-                } else {
-                  _selected.remove(id);
-                }
-              }),
+      secondary: action,
+      value: selected,
+      onChanged: canSelect ? select : null,
     );
   }
 

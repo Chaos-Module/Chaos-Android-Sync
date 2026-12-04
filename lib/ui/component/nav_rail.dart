@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../prefs.dart';
+import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
 import 'app_icons.dart';
@@ -40,6 +40,7 @@ class NavRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final bool motion = animationsEnabled(context);
+    final apple = ApplePalette.isActive(context);
     final Duration duration = motion ? const Duration(milliseconds: _animMs) : Duration.zero;
     // 用 AnimatedSize 而不是 AnimatedContainer 动画宽度: 后者会把"动画中的
     // 中间宽度"当成子树的约束, 收起时可用宽度比图标还窄, 直接报 overflow。
@@ -51,9 +52,13 @@ class NavRail extends StatelessWidget {
       clipBehavior: Clip.hardEdge,
       child: Container(
       width: collapsed ? Layout.railCollapsedWidth : Layout.railWidth,
+      margin: apple ? const EdgeInsets.fromLTRB(8, 10, 6, 10) : null,
       decoration: BoxDecoration(
         color: tone.card,
-        border: Border(right: BorderSide(color: tone.muted.withValues(alpha: 0.12))),
+        borderRadius: apple ? BorderRadius.circular(22) : null,
+        border: apple
+            ? Border.all(color: theme.colorScheme.outlineVariant)
+            : Border(right: BorderSide(color: tone.muted.withValues(alpha: 0.12))),
       ),
       child: SafeArea(
         right: false,
@@ -90,7 +95,7 @@ class NavRail extends StatelessWidget {
                 ],
               ),
             ),
-            if (!collapsed)
+            if (!collapsed && !apple)
               Padding(
                 padding: const EdgeInsets.fromLTRB(26, 2, 22, 8),
                 child: Text(
@@ -150,14 +155,15 @@ class _RailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final apple = ApplePalette.isActive(context);
     final Color fg = active ? tone.deep : tone.onField.withValues(alpha: 0.72);
     final Widget row = Row(
       mainAxisAlignment: labels ? MainAxisAlignment.start : MainAxisAlignment.center,
       children: <Widget>[
         AnimatedScale(
-          scale: active && motion ? 1.08 : 1,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutBack,
+          scale: active && motion && !apple ? 1.08 : 1,
+          duration: motion ? const Duration(milliseconds: 220) : Duration.zero,
+          curve: Curves.easeOutCubic,
           child: Icon(active ? item.activeIcon : item.icon, size: 21, color: fg),
         ),
         if (labels) ...<Widget>[
@@ -186,7 +192,9 @@ class _RailItem extends StatelessWidget {
           curve: Curves.easeOutCubic,
           padding: EdgeInsets.symmetric(horizontal: labels ? 14 : 0, vertical: 13),
           decoration: BoxDecoration(
-            color: active ? tone.deep.withValues(alpha: 0.12) : Colors.transparent,
+            color: active
+                ? (apple ? theme.colorScheme.primaryContainer : tone.deep.withValues(alpha: 0.12))
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(13),
           ),
           child: row,

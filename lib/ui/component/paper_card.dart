@@ -1,5 +1,8 @@
+import 'package:flutter/cupertino.dart' show CupertinoColors, CupertinoSwitch;
 import 'package:flutter/material.dart';
 
+import '../theme/apple_palette.dart';
+import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 
@@ -13,7 +16,6 @@ class PaperCard extends StatelessWidget {
   const PaperCard({
     required this.child,
     this.padding = const EdgeInsets.all(18),
-    this.tint = Colors.transparent,
     this.onTap,
     this.border = false,
     super.key,
@@ -21,7 +23,6 @@ class PaperCard extends StatelessWidget {
 
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color tint;
   final VoidCallback? onTap;
   final bool border;
 
@@ -31,8 +32,21 @@ class PaperCard extends StatelessWidget {
     final ColorScheme s = Theme.of(context).colorScheme;
     final BorderRadius radius = BorderRadius.circular(PaperPalette.shapeLg);
     final Widget inner = Padding(padding: padding, child: child);
+    if (ApplePalette.isActive(context)) {
+      return Material(
+        color: tone.card,
+        shape: border
+            ? ApplePalette.surfaceShape
+                .copyWith(side: BorderSide(color: s.outlineVariant))
+            : ApplePalette.surfaceShape,
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null ? inner : InkWell(onTap: onTap, child: inner),
+      );
+    }
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 240),
+      duration: animationsEnabled(context)
+          ? const Duration(milliseconds: 240)
+          : Duration.zero,
       curve: Curves.easeOut,
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -46,11 +60,68 @@ class PaperCard extends StatelessWidget {
         ],
       ),
       child: Material(
-        color: tone.cardFor(tint),
+        color: tone.card,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: onTap == null ? inner : InkWell(onTap: onTap, child: inner),
       ),
+    );
+  }
+}
+
+class AppSwitch extends StatelessWidget {
+  const AppSwitch({required this.value, required this.onChanged, super.key});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (ApplePalette.isActive(context)) {
+      final colors = Theme.of(context).colorScheme;
+      return CupertinoSwitch(
+        value: value,
+        onChanged: onChanged,
+        activeTrackColor: CupertinoColors.systemGreen,
+        inactiveTrackColor: colors.surfaceContainerHighest,
+      );
+    }
+    return Switch.adaptive(value: value, onChanged: onChanged);
+  }
+}
+
+class SettingToggle extends StatelessWidget {
+  const SettingToggle({
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.subtitle,
+    super.key,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (ApplePalette.isActive(context)) {
+      return MergeSemantics(
+        child: SettingRow(
+          title: title,
+          subtitle: subtitle,
+          onTap: onChanged == null ? null : () => onChanged!(!value),
+          trailing: AppSwitch(value: value, onChanged: onChanged),
+        ),
+      );
+    }
+    return SwitchListTile.adaptive(
+      contentPadding: EdgeInsets.zero,
+      value: value,
+      onChanged: onChanged,
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle!),
     );
   }
 }
@@ -83,7 +154,10 @@ class SettingRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: <Widget>[
-            if (leading != null) ...<Widget>[leading!, const SizedBox(width: 12)],
+            if (leading != null) ...<Widget>[
+              leading!,
+              const SizedBox(width: 12)
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,12 +165,17 @@ class SettingRow extends StatelessWidget {
                   Text(title, style: theme.textTheme.titleMedium),
                   if (subtitle != null) ...<Widget>[
                     const SizedBox(height: 3),
-                    Text(subtitle!, style: theme.textTheme.bodySmall?.copyWith(color: tone.muted)),
+                    Text(subtitle!,
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: tone.muted)),
                   ],
                 ],
               ),
             ),
-            if (trailing != null) ...<Widget>[const SizedBox(width: 12), trailing!],
+            if (trailing != null) ...<Widget>[
+              const SizedBox(width: 12),
+              trailing!
+            ],
           ],
         ),
       ),
@@ -114,6 +193,7 @@ class SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final PageTone tone = ToneScope.of(context);
+    final apple = ApplePalette.isActive(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
       child: Row(
@@ -122,9 +202,9 @@ class SectionLabel extends StatelessWidget {
             child: Text(
               text,
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.8,
+                fontSize: apple ? 13 : 12,
+                fontWeight: apple ? FontWeight.w600 : FontWeight.w700,
+                letterSpacing: apple ? 0 : 0.8,
                 color: tone.muted,
               ),
             ),

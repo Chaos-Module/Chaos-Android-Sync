@@ -5,6 +5,7 @@ import '../../chaos/delivery.dart';
 import '../../chaos/session_scope.dart';
 import '../../pack/beauty_pack.dart';
 import '../component/app_icons.dart';
+import '../component/back_chevron.dart';
 import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
@@ -83,11 +84,7 @@ class _BeautyPackScreenState extends State<BeautyPackScreen> {
         navReserve: false,
         title: '美化包',
         subtitle: widget.fileName,
-        leading: IconButton(
-          tooltip: '返回',
-          onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
-          icon: const Icon(AppIcons.back),
-        ),
+        leading: BackChevron(onTap: _busy ? null : () => Navigator.of(context).maybePop()),
         children: [
           PaperCard(
             child: Column(

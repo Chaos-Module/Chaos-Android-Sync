@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Animation;
 
 import '../../icon/dgf1.dart';
+import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 import 'app_icons.dart';
@@ -17,6 +18,7 @@ import 'paper_card.dart';
 Future<void> showAnimatedIconDialog(BuildContext context, {required Uint8List bytes}) {
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: sheetAnimationStyle(context),
     backgroundColor: Colors.transparent,
     builder: (BuildContext ctx) => _AnimatedIconSheet(bytes: bytes),
   );

@@ -12,9 +12,11 @@ import '../../chaos/session_scope.dart';
 import '../../protocol/cc_client.dart';
 import '../../protocol/ops.dart';
 import '../component/app_icons.dart';
+import '../component/back_chevron.dart';
 import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
+import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 
@@ -174,6 +176,7 @@ class _FilesScreenState extends State<FilesScreen> {
   Future<void> _delete(CcEntry entry) async {
     final ok = await showDialog<bool>(
       context: context,
+      animationStyle: dialogAnimationStyle(context),
       builder: (context) => AlertDialog(
         title: Text('删除 ' + entry.name + '?'),
         content: Text(entry.isDir ? '目录必须为空才能删。' : '删除后无法恢复。'),
@@ -212,6 +215,7 @@ class _FilesScreenState extends State<FilesScreen> {
     final controller = TextEditingController(text: initial);
     return showDialog<String>(
       context: context,
+      animationStyle: dialogAnimationStyle(context),
       builder: (context) => AlertDialog(
         title: Text(title),
         content: TextField(
@@ -242,11 +246,7 @@ class _FilesScreenState extends State<FilesScreen> {
       navReserve: false,
       title: '文件',
       subtitle: _session.connected?.name ?? '手环',
-      leading: IconButton(
-        tooltip: '返回',
-        onPressed: () => Navigator.of(context).maybePop(),
-        icon: const Icon(AppIcons.back),
-      ),
+      leading: BackChevron(onTap: () => Navigator.of(context).maybePop()),
       actions: <Widget>[
         IconButton(
           tooltip: '新建文件夹',

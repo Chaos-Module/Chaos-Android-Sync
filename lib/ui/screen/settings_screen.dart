@@ -56,7 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
           child: PaperCard(
             child: Column(
               children: <Widget>[
-                const SettingRow(title: '主题', subtitle: '浅色、深色与跟随系统'),
+                const SettingRow(title: '主题'),
                 Padding(
                   padding: const EdgeInsets.only(top: 10, bottom: 6),
                   child: Segmented<Appearance>(
@@ -70,33 +70,29 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   ),
                 ),
                 const Divider(height: 26),
-                const SettingRow(title: '界面风格', subtitle: '纸片与色场两套配色'),
+                const SettingRow(title: '界面风格'),
                 Padding(
                   padding: const EdgeInsets.only(top: 10, bottom: 6),
                   child: Segmented<ThemeStyle>(
                     value: prefs.style,
                     items: const <ThemeStyle, String>{
                       ThemeStyle.paper: '纸片',
-                      ThemeStyle.md3: '色场',
+                      ThemeStyle.apple: 'Apple 风格',
                     },
                     onChanged: prefs.setStyle,
                   ),
                 ),
                 const Divider(height: 26),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
+                SettingToggle(
                   value: prefs.navLabels,
                   onChanged: prefs.setNavLabels,
-                  title: const Text('导航显示文字'),
-                  subtitle: const Text('底栏文字开关'),
+                  title: '导航显示文字',
                 ),
                 const Divider(height: 26),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
+                SettingToggle(
                   value: prefs.navGlass,
                   onChanged: prefs.setNavGlass,
-                  title: const Text('液态玻璃底栏'),
-                  subtitle: const Text('苹果 iOS 那种折射玻璃。低端机可能掉帧'),
+                  title: prefs.style == ThemeStyle.apple ? '增强玻璃折射' : '液态玻璃底栏',
                 ),
                 if (prefs.navGlass) ...<Widget>[
                   const SizedBox(height: 6),
@@ -124,12 +120,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                     value: prefs.glassBlur,
                     onChanged: prefs.setGlassBlur,
                   ),
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
+                  SettingToggle(
                     value: prefs.glassGlow,
                     onChanged: prefs.setGlassGlow,
-                    title: const Text('选中格辉光'),
-                    subtitle: const Text('关掉更接近系统原版'),
+                    title: '选中格辉光',
                   ),
                 ],
               ],
@@ -156,12 +150,11 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   ),
                 ),
                 const Divider(height: 26),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
+                SettingToggle(
                   value: prefs.defaultNormalize,
                   onChanged: prefs.setDefaultNormalize,
-                  title: const Text('归一化垂直度量'),
-                  subtitle: const Text('行高与基线对齐'),
+                  title: '归一化垂直度量',
+                  subtitle: '行高与基线对齐',
                 ),
                 const SizedBox(height: 4),
                 Align(

@@ -35,6 +35,7 @@ import '../component/maker_scaffold.dart';
 import '../component/segmented.dart';
 import '../component/paper_card.dart';
 import '../theme/paper_palette.dart';
+import '../theme/motion.dart';
 import '../theme/tone.dart';
 
 /// 图标制作页。
@@ -893,7 +894,7 @@ class _SlotCell extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: animationsEnabled(context) ? const Duration(milliseconds: 220) : Duration.zero,
               curve: Curves.easeOutCubic,
               width: double.infinity,
               decoration: BoxDecoration(
@@ -978,7 +979,7 @@ class _Pill extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
+        duration: animationsEnabled(context) ? const Duration(milliseconds: 220) : Duration.zero,
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(

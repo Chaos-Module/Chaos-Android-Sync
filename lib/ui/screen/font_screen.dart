@@ -602,19 +602,17 @@ class _FontScreenState extends State<FontScreen> {
                 ],
               ),
               const SizedBox(height: 6),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
+              SettingToggle(
                 value: _normalize,
                 onChanged: _busy ? null : (bool v) => _updateSubsetOptions(() => _normalize = v),
-                title: const Text('归一化垂直度量'),
-                subtitle: const Text('行高与基线对齐'),
+                title: '归一化垂直度量',
+                subtitle: '行高与基线对齐',
               ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
+              SettingToggle(
                 value: _preserve,
                 onChanged: _busy ? null : (bool v) => _updateSubsetOptions(() => _preserve = v),
-                title: const Text('保留原始字节'),
-                subtitle: const Text('保留原始字重与行高'),
+                title: '保留原始字节',
+                subtitle: '保留原始字重与行高',
               ),
               Align(
                 alignment: Alignment.centerLeft,

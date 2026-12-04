@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
@@ -12,24 +13,32 @@ import 'app_icons.dart';
 class BackChevron extends StatelessWidget {
   const BackChevron({required this.onTap, super.key});
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final PageTone tone = ToneScope.of(context);
+    final apple = ApplePalette.isActive(context);
     return PressScale(
+      enabled: onTap != null,
       child: Tooltip(
         message: '返回',
         child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
+          color: apple ? tone.card : Colors.transparent,
+          borderRadius:
+              BorderRadius.circular(apple ? 22 : PaperPalette.shapeSm),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
             child: SizedBox(
               width: 44,
               height: 44,
-              child: Icon(AppIcons.back, size: 22, color: tone.onField),
+              child: Icon(
+                apple ? Icons.arrow_back_ios_new_rounded : AppIcons.back,
+                size: apple ? 19 : 22,
+                color: onTap == null ? tone.muted : tone.onField,
+                textDirection: Directionality.of(context),
+              ),
             ),
           ),
         ),

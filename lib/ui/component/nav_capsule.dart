@@ -1,7 +1,10 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../prefs.dart';
+import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
 
@@ -45,7 +48,12 @@ class NavCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool motion = animationsEnabled(context);
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final bool dark = theme.brightness == Brightness.dark;
+    final apple = ApplePalette.isActive(context);
+    final selection = apple
+        ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.85)
+        : tone.deep.withValues(alpha: dark ? 0.55 : 0.92);
     return SizedBox(
       height: height,
       child: GlassTabBar.bottom(
@@ -67,26 +75,30 @@ class NavCapsule extends StatelessWidget {
         spacing: 0,
         labelFontSize: 11,
         iconSize: labels ? 21 : 24,
-        indicatorColor: tone.deep.withValues(alpha: dark ? 0.55 : 0.92),
-        selectedIconColor: tone.onDeep,
-        selectedLabelColor: tone.onDeep,
+        indicatorColor: selection,
+        selectedIconColor: apple ? tone.accent : tone.onDeep,
+        selectedLabelColor: apple ? tone.accent : tone.onDeep,
         unselectedIconColor: tone.muted,
         unselectedLabelColor: tone.muted,
-        selectedLabelStyle: const TextStyle(fontSize: 11, height: 1.1, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: const TextStyle(fontSize: 11, height: 1.1, fontWeight: FontWeight.w500),
+        selectedLabelStyle: theme.textTheme.labelSmall
+            ?.copyWith(fontSize: 11, height: 1.1, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: theme.textTheme.labelSmall
+            ?.copyWith(fontSize: 11, height: 1.1, fontWeight: FontWeight.w500),
         settings: _settings(dark),
-        indicatorSettings: _indicator(dark),
+        indicatorSettings: _indicator(selection),
         showIndicator: true,
         glowOpacity: glassGlow ? 0.6 : 0.0,
-        pressScale: motion ? 1.04 : 1.0,
+        pressScale: motion ? (apple ? 1.02 : 1.04) : 1.0,
       ),
     );
   }
 
   LiquidGlassSettings _settings(bool dark) {
     final LiquidGlassSettings base = switch (glassStyle) {
-      NavGlassStyle.ios26 => dark ? LiquidGlassSettings.ios26Dark : LiquidGlassSettings.ios26Light,
-      NavGlassStyle.ios27 => dark ? LiquidGlassSettings.ios27Dark : LiquidGlassSettings.ios27Light,
+      NavGlassStyle.ios26 =>
+        dark ? LiquidGlassSettings.ios26Dark : LiquidGlassSettings.ios26Light,
+      NavGlassStyle.ios27 =>
+        dark ? LiquidGlassSettings.ios27Dark : LiquidGlassSettings.ios27Light,
     };
     // 用户只调两个量: 染色浓度和模糊强度。其余保持库里的光学参数,
     // 免得调出一块谁都不认识的塑料。
@@ -96,12 +108,12 @@ class NavCapsule extends StatelessWidget {
     );
   }
 
-  LiquidGlassSettings _indicator(bool dark) {
+  LiquidGlassSettings _indicator(Color selection) {
     final LiquidGlassSettings base = switch (glassStyle) {
       NavGlassStyle.ios26 => LiquidGlassSettings.ios26Indicator,
       NavGlassStyle.ios27 => LiquidGlassSettings.ios27Indicator,
     };
-    return base.copyWith(glassColor: tone.deep.withValues(alpha: dark ? 0.55 : 0.92));
+    return base.copyWith(glassColor: selection);
   }
 }
 
@@ -131,18 +143,23 @@ class PaperNavCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool motion = animationsEnabled(context);
-    return Container(
+    final apple = ApplePalette.isActive(context);
+    final highContrast = MediaQuery.highContrastOf(context);
+    final scheme = Theme.of(context).colorScheme;
+    final surface = apple
+        ? tone.card.withValues(alpha: highContrast ? 1 : 0.86)
+        : tone.capsule;
+    final radius = BorderRadius.circular(height / 2);
+    final tabs = Container(
       height: height,
       decoration: BoxDecoration(
-        color: tone.capsule,
-        borderRadius: BorderRadius.circular(height / 2),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        color: surface,
+        borderRadius: radius,
+        border: apple
+            ? Border.all(
+                color: highContrast ? scheme.outline : scheme.outlineVariant)
+            : null,
+        boxShadow: apple ? null : _shadow,
       ),
       padding: const EdgeInsets.all(_pad),
       child: LayoutBuilder(
@@ -155,14 +172,17 @@ class PaperNavCapsule extends StatelessWidget {
                   items.length == 1 ? 0 : -1 + 2 * (index / (items.length - 1)),
                   0,
                 ),
-                duration: motion ? const Duration(milliseconds: 320) : Duration.zero,
-                curve: Curves.easeOutCubic,
+                duration: motion
+                    ? Duration(milliseconds: apple ? 250 : 320)
+                    : Duration.zero,
+                curve: apple ? Curves.easeInOutCubic : Curves.easeOutCubic,
                 child: Container(
                   width: cellW,
                   height: height - _pad * 2,
                   decoration: BoxDecoration(
-                    color: tone.deep,
-                    borderRadius: BorderRadius.circular((height - _pad * 2) / 2),
+                    color: apple ? scheme.primaryContainer : tone.deep,
+                    borderRadius:
+                        BorderRadius.circular((height - _pad * 2) / 2),
                   ),
                 ),
               ),
@@ -185,7 +205,22 @@ class PaperNavCapsule extends StatelessWidget {
         },
       ),
     );
+    if (!apple || highContrast) return tabs;
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: radius, boxShadow: _shadow),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: tabs,
+        ),
+      ),
+    );
   }
+
+  static const _shadow = [
+    BoxShadow(color: Color(0x1A000000), blurRadius: 24, offset: Offset(0, 8))
+  ];
 }
 
 class _PaperNavCell extends StatelessWidget {
@@ -205,7 +240,11 @@ class _PaperNavCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color fg = active ? tone.onDeep : tone.muted;
+    final apple = ApplePalette.isActive(context);
+    final font = Theme.of(context).textTheme.labelSmall;
+    final motion = animationsEnabled(context);
+    final scale = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
+    final Color fg = active ? (apple ? tone.accent : tone.onDeep) : tone.muted;
     return Semantics(
       button: true,
       selected: active,
@@ -217,27 +256,37 @@ class _PaperNavCell extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             AnimatedScale(
-              scale: active ? 1.06 : 1,
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutBack,
+              scale: active && !apple && motion ? 1.06 : 1,
+              duration:
+                  motion ? const Duration(milliseconds: 260) : Duration.zero,
+              curve: Curves.easeOutCubic,
               child: Icon(active ? item.activeIcon : item.icon,
                   size: labels ? 21 : 24, color: fg),
             ),
             AnimatedSize(
-              duration: const Duration(milliseconds: 240),
+              duration:
+                  motion ? const Duration(milliseconds: 240) : Duration.zero,
               curve: Curves.easeOutCubic,
               child: labels
                   ? Padding(
                       padding: const EdgeInsets.only(top: 3),
                       child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 220),
-                        style: TextStyle(
+                        duration: motion
+                            ? const Duration(milliseconds: 160)
+                            : Duration.zero,
+                        style: (font ?? const TextStyle()).copyWith(
                           fontSize: 11,
                           height: 1.1,
-                          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight:
+                              active ? FontWeight.w700 : FontWeight.w500,
                           color: fg,
                         ),
-                        child: Text(item.label),
+                        child: ExcludeSemantics(
+                          child: Text(item.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textScaler: apple ? scale : null),
+                        ),
                       ),
                     )
                   : const SizedBox.shrink(),

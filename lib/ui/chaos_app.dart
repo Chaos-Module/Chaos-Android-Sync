@@ -12,6 +12,7 @@ import 'screen/device_screen.dart';
 import 'screen/home_screen.dart';
 import 'screen/settings_screen.dart';
 import 'screen/store_screen.dart';
+import 'theme/apple_palette.dart';
 import 'theme/motion.dart';
 import 'theme/tone.dart';
 
@@ -61,6 +62,7 @@ class ChaosApp extends StatefulWidget {
 
 class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin {
   Dest _dest = Dest.home;
+  final _visited = {Dest.home};
   int _dir = 1;
   late final AnimationController _switch = AnimationController(
     vsync: this,
@@ -88,17 +90,20 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
     setState(() {
       _dir = next.index < _dest.index ? -1 : 1;
       _dest = next;
+      _visited.add(next);
     });
-    _switch.forward(from: 0);
+    if (animationsEnabled(context) && !ApplePalette.isActive(context)) {
+      _switch.forward(from: 0);
+    }
   }
 
   /// 页面本体 + 切页动效。窄屏铺满窗口, 宽屏铺满右侧内容区。
-  Widget _stage(Widget page, bool motion) {
+  Widget _stage(Widget page, bool slide) {
     return SafeArea(
       bottom: false,
-      child: AnimatedBuilder(
+      child: !slide ? page : AnimatedBuilder(
         animation: _switch,
-        builder: (context, _) {
+        builder: (context, child) {
           final double t = _switch.value;
           // 进场: 从切换方向的一侧滑入 + 淡入。位移只有 36dp, 再大
           // 会和胶囊一起晃, 反而显脏。
@@ -106,27 +111,46 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
           final double opacity = Curves.easeOut.transform(t.clamp(0.0, 1.0));
           return Opacity(
             opacity: opacity,
-            child: Transform.translate(offset: Offset(dx, 0), child: page),
+            child: Transform.translate(offset: Offset(dx, 0), child: child),
           );
         },
+        child: page,
       ),
     );
   }
+
+  Widget _page(Dest destination) => switch (destination) {
+    Dest.home => HomeScreen(onOpen: _go),
+    Dest.store => const StoreScreen(),
+    Dest.settings => const SettingsScreen(),
+    Dest.device => const DeviceScreen(),
+  };
 
   @override
   Widget build(BuildContext context) {
     final PageTone tone = _dest.tone(context);
     final bool motion = animationsEnabled(context);
+    final apple = ApplePalette.isActive(context);
     final UiPrefs prefs = UiPrefsScope.of(context);
     final bool navLabels = prefs.navLabels;
     final bool rail = Layout.isRail(context);
 
-    final Widget page = switch (_dest) {
-      Dest.home => HomeScreen(onOpen: _go),
-      Dest.store => const StoreScreen(),
-      Dest.settings => const SettingsScreen(),
-      Dest.device => const DeviceScreen(),
-    };
+    // Top-level destinations keep their position and state in Apple style.
+    final Widget page = apple
+        ? IndexedStack(
+            index: _dest.index,
+            children: [
+              for (final destination in Dest.values)
+                TickerMode(
+                  enabled: destination == _dest,
+                  child: _visited.contains(destination) ? _page(destination) : const SizedBox.shrink(),
+                ),
+            ],
+          )
+        : _page(_dest);
+    final stage = _stage(page, motion && !apple);
+    final useRefraction = prefs.navGlass &&
+        (!apple || (motion && !MediaQuery.highContrastOf(context)));
 
     final List<NavItem> navItems = <NavItem>[
       for (final Dest d in Dest.values) (label: d.label, icon: d.icon, activeIcon: d.activeIcon),
@@ -146,7 +170,7 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
             },
             child: TweenAnimationBuilder<Color?>(
               tween: ColorTween(end: tone.field),
-              duration: motion ? const Duration(milliseconds: 360) : Duration.zero,
+              duration: motion && !apple ? const Duration(milliseconds: 360) : Duration.zero,
               curve: Curves.easeOut,
               builder: (context, color, child) => ColoredBox(
                 color: color ?? tone.field,
@@ -169,12 +193,12 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
                             collapsed: prefs.railCollapsed,
                             onToggle: () => prefs.setRailCollapsed(!prefs.railCollapsed),
                           ),
-                          Expanded(child: _stage(page, motion)),
+                          Expanded(child: stage),
                         ],
                       )
                     : Stack(
                   children: <Widget>[
-                    Positioned.fill(child: _stage(page, motion)),
+                    Positioned.fill(child: stage),
                     Positioned(
                       left: Layout.gutter,
                       right: Layout.gutter,
@@ -184,7 +208,7 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: Layout.maxNav),
-                          child: prefs.navGlass
+                          child: useRefraction
                               ? NavCapsule(
                                   items: navItems,
                                   index: _dest.index,

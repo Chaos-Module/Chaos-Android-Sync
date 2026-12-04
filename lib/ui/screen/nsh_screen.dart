@@ -10,6 +10,7 @@ import '../../protocol/ops.dart';
 import '../../chaos/session.dart';
 import '../../chaos/session_scope.dart';
 import '../component/app_icons.dart';
+import '../component/back_chevron.dart';
 import '../component/feedback_banner.dart';
 import '../component/maker_scaffold.dart';
 import '../theme/paper_palette.dart';
@@ -268,11 +269,7 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
       navReserve: false,
       title: '终端',
       subtitle: _session.connected?.name ?? '手环',
-      leading: IconButton(
-        tooltip: '返回',
-        onPressed: () => Navigator.of(context).maybePop(),
-        icon: const Icon(AppIcons.back),
-      ),
+      leading: BackChevron(onTap: () => Navigator.of(context).maybePop()),
       actions: <Widget>[
         IconButton(
           tooltip: '清屏',

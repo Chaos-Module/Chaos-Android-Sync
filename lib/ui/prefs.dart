@@ -112,10 +112,10 @@ class UiPrefs extends ChangeNotifier {
       (Appearance v) => v.name == sp.getString(_kAppearance),
       orElse: () => Appearance.system,
     );
-    _style = ThemeStyle.values.firstWhere(
-      (ThemeStyle v) => v.name == sp.getString(_kStyle),
-      orElse: () => ThemeStyle.paper,
-    );
+    _style = switch (sp.getString(_kStyle)) {
+      'apple' || 'md3' => ThemeStyle.apple,
+      _ => ThemeStyle.paper,
+    };
     _navLabels = sp.getBool(_kNavLabels) ?? true;
     _navGlass = sp.getBool(_kNavGlass) ?? false;
     _glassStyle = NavGlassStyle.values.firstWhere(
@@ -143,7 +143,6 @@ class UiPrefs extends ChangeNotifier {
   void setStyle(ThemeStyle v) {
     if (v == _style) return;
     _style = v;
-    TonePalette.style = v;
     _sp?.setString(_kStyle, v.name);
     notifyListeners();
   }

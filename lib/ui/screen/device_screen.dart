@@ -17,6 +17,8 @@ import '../component/app_icons.dart';
 import '../component/feedback_banner.dart';
 import '../component/link_pulse.dart';
 import '../component/maker_route.dart';
+import '../theme/apple_palette.dart';
+import '../theme/motion.dart';
 import '../../project/project_store.dart';
 import '../../chaos/beauty_sync.dart';
 import '../../pack/official_core_modules.dart';
@@ -206,10 +208,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
+                      duration: animationsEnabled(context)
+                          ? Duration(milliseconds: ApplePalette.isActive(context) ? 150 : 260)
+                          : Duration.zero,
                       transitionBuilder: (child, anim) => FadeTransition(
                         opacity: anim,
-                        child: SlideTransition(
+                        child: ApplePalette.isActive(context) ? child : SlideTransition(
                           position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(anim),
                           child: child,
                         ),
@@ -446,7 +450,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             SettingRow(
               title: '开发者模式',
               subtitle: a == null ? '未知' : (a.allows(CcPerm.devMode) ? '已开启' : '已关闭'),
-              trailing: Switch(
+              trailing: AppSwitch(
                 value: a?.allows(CcPerm.devMode) ?? false,
                 onChanged: _busy || a == null ? null : (v) => _guard((_) => _session.setDevMode(v)),
               ),
@@ -526,7 +530,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final project = ProjectScope.read(context);
     final tone = TonePalette.device(context);
     await Navigator.of(context).push(
-      makerRoute(
+      makerRoute(context,
         label: '文件',
         page: const FilesScreen(),
         tone: (_) => tone,
@@ -687,6 +691,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     setState(() => _progress.remove(_DeviceAction.modules));
     final summary = await showModalBottomSheet<ActionFeedback>(
       context: context,
+      sheetAnimationStyle: sheetAnimationStyle(context),
       isScrollControlled: true,
       useSafeArea: true,
       isDismissible: false,
@@ -792,7 +797,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final project = ProjectScope.read(context);
     final tone = TonePalette.device(context);
     nav.push(
-      makerRoute(
+      makerRoute(context,
         label: '终端',
         page: const NshScreen(),
         tone: (_) => tone,
@@ -814,8 +819,10 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final motion = animationsEnabled(context);
+    final apple = ApplePalette.isActive(context);
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 240),
+      duration: motion && !apple ? const Duration(milliseconds: 240) : Duration.zero,
       curve: Curves.easeOut,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
@@ -832,7 +839,7 @@ class _StatusBadge extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
+            duration: motion ? Duration(milliseconds: apple ? 150 : 200) : Duration.zero,
             child: Text(
               label,
               key: ValueKey<String>(label),

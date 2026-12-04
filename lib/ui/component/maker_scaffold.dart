@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
 import 'layout.dart';
@@ -77,10 +78,25 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final double barPad =
         widget.navReserve && !rail ? 104 : 20 + MediaQuery.paddingOf(context).bottom;
+    final bool apple = ApplePalette.isActive(context);
+    final footer = bar ? _footer(tone, barPad) : null;
+
+    if (apple) {
+      return Padding(
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: Column(
+          children: [
+            Expanded(child: _center(_applePage(tone, theme, tail))),
+            if (footer != null) footer,
+          ],
+        ),
+      );
+    }
 
     final Widget content = AnimatedBuilder(
       animation: _c,
       builder: (context, child) {
+        if (!animationsEnabled(context)) return child!;
         final double t = Curves.easeOutCubic.transform(_c.value);
         return Opacity(
           opacity: t,
@@ -129,26 +145,7 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
               ),
             ),
           ),
-          if (bar)
-            // 列表滚到底下会从按钮后面穿出来, 像没对齐。盖一层从透明到底色的渐变,
-            // 内容到这里自然淡掉, 按钮才有「固定在这一层」的分量。
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[tone.field.withValues(alpha: 0), tone.field],
-                  stops: const <double>[0, 0.34],
-                ),
-              ),
-              padding: const EdgeInsets.only(top: 26),
-              child: _center(
-                Padding(
-                  padding: EdgeInsets.fromLTRB(Layout.gutter, 0, Layout.gutter, barPad),
-                  child: widget.bottomBar!,
-                ),
-              ),
-            ),
+          if (footer != null) footer,
         ],
       ),
     );
@@ -159,6 +156,87 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
       child: content,
     );
   }
+
+  Widget _applePage(PageTone tone, ThemeData theme, double tail) {
+    final isRoot = widget.leading == null && widget.actions.isEmpty;
+    final scale = MediaQuery.textScalerOf(context);
+    final double toolbarHeight = 52 + (scale.scale(20) - 20).clamp(0, 28);
+    return CustomScrollView(
+      key: PageStorageKey(widget.title),
+      slivers: [
+        SliverAppBar(
+          primary: false,
+          pinned: true,
+          automaticallyImplyLeading: false,
+          clipBehavior: Clip.hardEdge,
+          leading: widget.leading == null ? null : Center(child: widget.leading),
+          actions: [
+            if (widget.actions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 12),
+                child: Center(
+                  child: Material(
+                    color: tone.card,
+                    shape: const StadiumBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
+                  ),
+                ),
+              ),
+          ],
+          toolbarHeight: toolbarHeight,
+          expandedHeight: toolbarHeight + (isRoot ? 36 : 46),
+          backgroundColor: tone.field.withValues(alpha: MediaQuery.highContrastOf(context) ? 1 : 0.96),
+          foregroundColor: tone.onField,
+          surfaceTintColor: Colors.transparent,
+          flexibleSpace: FlexibleSpaceBar(
+            centerTitle: false,
+            expandedTitleScale: 1.65,
+            collapseMode: CollapseMode.none,
+            titlePadding: EdgeInsetsDirectional.only(start: widget.leading == null ? Layout.gutter : 58, end: 12, bottom: 12),
+            title: Text(
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textScaler: scale.clamp(maxScaleFactor: 1.35),
+              style: theme.textTheme.titleLarge?.copyWith(color: tone.onField, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(Layout.gutter, 4, Layout.gutter, tail),
+          sliver: SliverList.list(
+            children: [
+              if (widget.subtitle case final subtitle?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted)),
+                ),
+              ..._spaced(widget.children),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _footer(PageTone tone, double barPad) => Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [tone.field.withValues(alpha: 0), tone.field],
+            stops: const [0, 0.34],
+          ),
+        ),
+        padding: const EdgeInsets.only(top: 26),
+        child: _center(
+          Padding(
+            padding: EdgeInsets.fromLTRB(Layout.gutter, 0, Layout.gutter, barPad),
+            child: widget.bottomBar!,
+          ),
+        ),
+      );
 
   Widget _center(Widget child) => Center(
         child: ConstrainedBox(
@@ -197,7 +275,7 @@ class StaggerIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!animationsEnabled(context)) return child;
+    if (!animationsEnabled(context) || ApplePalette.isActive(context)) return child;
     final EnterStep step = EnterStep(controller, count: count);
     return EnterLayer(t: step.of(index), child: child);
   }

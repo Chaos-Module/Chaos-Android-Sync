@@ -1,5 +1,7 @@
+import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
 
+import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
@@ -11,7 +13,7 @@ import '../theme/tone.dart';
 /// 每格独立淡入淡出在 42dp 高度上几乎看不出变化 —— 手感上像没生效。
 ///
 /// 滑块宽度取整格(而不是内容宽度), 这样滑到底时正好贴合底槽内侧, 不会差一点。
-class Segmented<T> extends StatelessWidget {
+class Segmented<T extends Object> extends StatelessWidget {
   const Segmented({
     required this.value,
     required this.items,
@@ -32,33 +34,72 @@ class Segmented<T> extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final PageTone tone = ToneScope.of(context);
     final bool motion = animationsEnabled(context);
+    final apple = ApplePalette.isActive(context);
     final List<T> keys = items.keys.toList();
+    final thumb = apple && theme.brightness == Brightness.dark
+        ? Color.lerp(tone.capsule, tone.onField, 0.15)!
+        : tone.card;
+    if (apple && motion && keys.length > 1) {
+      return SizedBox(
+        width: double.infinity,
+        child: CupertinoSlidingSegmentedControl<T>(
+          groupValue: items.containsKey(value) ? value : null,
+          backgroundColor: tone.capsule,
+          thumbColor: thumb,
+          padding: const EdgeInsets.all(3),
+          onValueChanged: (selected) {
+            if (selected != null) onChanged(selected);
+          },
+          children: {
+            for (final item in items.entries)
+              item.key: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 38),
+                child: Center(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                    child: Text(
+                      item.value,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelLarge
+                          ?.copyWith(color: tone.onField),
+                    ),
+                  ),
+                ),
+              ),
+          },
+        ),
+      );
+    }
     final int raw = keys.indexOf(value);
     final int index = raw < 0 ? 0 : raw;
     return Container(
-      height: height,
+      height: apple && height < 44 ? 44 : height,
       padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
-        color: tone.field,
+        color: apple ? tone.capsule : tone.field,
         borderRadius: BorderRadius.circular(PaperPalette.shapeSm),
       ),
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints box) {
-          final double cell = keys.isEmpty ? box.maxWidth : box.maxWidth / keys.length;
+          final double cell =
+              keys.isEmpty ? box.maxWidth : box.maxWidth / keys.length;
           // 对齐值 -1 左端, +1 右端; 只有一格时居中。
-          final double align =
-              keys.length <= 1 ? 0 : -1 + 2 * (index / (keys.length - 1)).clamp(0.0, 1.0);
+          final double align = keys.length <= 1
+              ? 0
+              : -1 + 2 * (index / (keys.length - 1)).clamp(0.0, 1.0);
           return Stack(
             children: <Widget>[
               AnimatedAlign(
                 alignment: Alignment(align, 0),
-                duration: motion ? const Duration(milliseconds: 300) : Duration.zero,
+                duration:
+                    motion ? const Duration(milliseconds: 300) : Duration.zero,
                 curve: Curves.easeOutCubic,
                 child: Container(
                   width: cell,
                   height: box.maxHeight,
                   decoration: BoxDecoration(
-                    color: tone.card,
+                    color: thumb,
                     borderRadius: BorderRadius.circular(PaperPalette.shapeXs),
                     boxShadow: <BoxShadow>[
                       BoxShadow(
@@ -74,20 +115,32 @@ class Segmented<T> extends StatelessWidget {
                 children: <Widget>[
                   for (final T key in keys)
                     Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(PaperPalette.shapeXs),
-                        onTap: () => onChanged(key),
-                        child: Center(
-                          child: AnimatedDefaultTextStyle(
-                            duration: motion ? const Duration(milliseconds: 200) : Duration.zero,
-                            style: (key == value
-                                    ? theme.textTheme.labelLarge
-                                    : theme.textTheme.labelMedium)
-                                ?.copyWith(
-                              color: key == value ? tone.onField : tone.muted,
-                              fontWeight: key == value ? FontWeight.w700 : FontWeight.w500,
-                            ) ?? const TextStyle(),
-                            child: Text(items[key] ?? ''),
+                      child: Semantics(
+                        selected: key == value,
+                        button: true,
+                        child: InkWell(
+                          borderRadius:
+                              BorderRadius.circular(PaperPalette.shapeXs),
+                          onTap: () => onChanged(key),
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: motion
+                                  ? const Duration(milliseconds: 200)
+                                  : Duration.zero,
+                              style: (key == value
+                                          ? theme.textTheme.labelLarge
+                                          : theme.textTheme.labelMedium)
+                                      ?.copyWith(
+                                    color: key == value
+                                        ? tone.onField
+                                        : tone.muted,
+                                    fontWeight: key == value
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ) ??
+                                  const TextStyle(),
+                              child: Text(items[key] ?? ''),
+                            ),
                           ),
                         ),
                       ),
