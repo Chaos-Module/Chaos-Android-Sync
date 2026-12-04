@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
@@ -12,6 +15,7 @@ class SyncNavigation extends StatelessWidget {
     required this.index,
     required this.onSelect,
     this.labels = true,
+    this.floating = true,
     super.key,
   });
 
@@ -19,36 +23,89 @@ class SyncNavigation extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelect;
   final bool labels;
+  final bool floating;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainer,
-      shape: Border(top: BorderSide(color: colors.outlineVariant)),
-      child: SafeArea(
-        top: false,
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: Layout.maxNav),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final (i, item) in items.indexed)
-                    Expanded(
-                      child: _NavTab(
-                        item: item,
-                        selected: i == index,
-                        labels: labels,
-                        onTap: () => onSelect(i),
+    final width = MediaQuery.sizeOf(context).width;
+    final duration = animationsEnabled(context)
+        ? const Duration(milliseconds: 320)
+        : Duration.zero;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: floating ? 1.0 : 0.0),
+      duration: duration,
+      curve: Curves.easeInOutCubic,
+      builder: (context, lift, child) => ColoredBox(
+        color: Color.lerp(colors.surfaceContainer, colors.surface, lift)!,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(14 * lift, 0, 14 * lift, 10 * lift),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: lerpDouble(width, Layout.maxNav, lift)!,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(26 * lift),
+                    boxShadow: [
+                      if (lift > 0)
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: (colors.brightness == Brightness.dark
+                                    ? 0.32
+                                    : 0.14) *
+                                lift,
+                          ),
+                          blurRadius: 22 * lift,
+                          spreadRadius: -4 * lift,
+                          offset: Offset(0, 5 * lift),
+                        ),
+                    ],
+                  ),
+                  child: Material(
+                    key: const ValueKey('sync-navigation-surface'),
+                    color: colors.surfaceContainer,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26 * lift),
+                      side: BorderSide(
+                        color: colors.outlineVariant,
+                        width: 0.7 * lift,
+                        style: lift == 0 ? BorderStyle.none : BorderStyle.solid,
                       ),
                     ),
-                ],
+                    child: child,
+                  ),
+                ),
               ),
             ),
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: labels ? 1.0 : 0.0),
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          builder: (context, labelVisibility, _) => Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, item) in items.indexed)
+                Expanded(
+                  child: _NavTab(
+                    item: item,
+                    selected: i == index,
+                    labelVisibility: labelVisibility,
+                    duration: duration,
+                    onTap: () => onSelect(i),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -60,22 +117,21 @@ class _NavTab extends StatelessWidget {
   const _NavTab({
     required this.item,
     required this.selected,
-    required this.labels,
+    required this.labelVisibility,
+    required this.duration,
     required this.onTap,
   });
 
   final NavItem item;
   final bool selected;
-  final bool labels;
+  final double labelVisibility;
+  final Duration duration;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final duration = animationsEnabled(context)
-        ? const Duration(milliseconds: 230)
-        : Duration.zero;
     return Semantics(
       label: item.label,
       selected: selected,
@@ -90,6 +146,7 @@ class _NavTab extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   AnimatedContainer(
@@ -102,31 +159,49 @@ class _NavTab extends StatelessWidget {
                           selected ? colors.primary : colors.surfaceContainer,
                       borderRadius: BorderRadius.circular(13),
                     ),
-                    child: TweenAnimationBuilder<Color?>(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: selected ? 1.0 : 0.0),
                       duration: duration,
-                      tween: ColorTween(
-                          end: selected
-                              ? colors.onPrimary
-                              : colors.onSurfaceVariant),
-                      builder: (context, color, _) => AppIcon(
-                        selected ? item.activeIcon : item.icon,
-                        color: color,
-                        size: 22,
+                      curve: Curves.easeOutCubic,
+                      builder: (context, selection, child) => Transform.scale(
+                        scale: 1 +
+                            (selected
+                                ? 0.07 * math.sin(math.pi * selection)
+                                : 0),
+                        child: AppIcon(
+                          selected ? item.activeIcon : item.icon,
+                          color: Color.lerp(colors.onSurfaceVariant,
+                              colors.onPrimary, selection),
+                          size: 22,
+                        ),
                       ),
                     ),
                   ),
-                  if (labels)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 4, 2, 1),
-                      child: Text(
-                        item.label,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: selected
-                              ? colors.onSurface
-                              : colors.onSurfaceVariant,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
+                  if (labelVisibility > 0)
+                    ClipRect(
+                      child: Align(
+                        heightFactor: labelVisibility,
+                        alignment: Alignment.bottomCenter,
+                        child: Opacity(
+                          opacity: labelVisibility,
+                          child: Transform.translate(
+                            offset: Offset(0, 5 * (1 - labelVisibility)),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(2, 4, 2, 1),
+                              child: Text(
+                                item.label,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: selected
+                                      ? colors.onSurface
+                                      : colors.onSurfaceVariant,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),

@@ -51,6 +51,7 @@ class UiPrefs extends ChangeNotifier {
   static const String _kAppearance = 'appearance';
   static const String _kStyle = 'theme_style';
   static const String _kNavLabels = 'nav_labels';
+  static const String _kFloatingDock = 'floating_dock';
   static const String _kRailCollapsed = 'rail_collapsed';
   static const String _kKind = 'kind';
   static const String _kNormalize = 'normalize';
@@ -58,6 +59,7 @@ class UiPrefs extends ChangeNotifier {
   Appearance _appearance = Appearance.system;
   ThemeStyle _style = ThemeStyle.studio;
   bool _navLabels = true;
+  bool _floatingDock = true;
   bool _railCollapsed = false;
   Kind _kind = Kind.simplified;
   bool _normalize = true;
@@ -65,6 +67,7 @@ class UiPrefs extends ChangeNotifier {
   Appearance get appearance => _appearance;
   ThemeStyle get style => _style;
   bool get navLabels => _navLabels;
+  bool get floatingDock => _floatingDock;
 
   /// 宽屏侧栏是否收起成图标条。窗口够宽时默认展开。
   bool get railCollapsed => _railCollapsed;
@@ -84,6 +87,7 @@ class UiPrefs extends ChangeNotifier {
       _ => ThemeStyle.studio,
     };
     _navLabels = sp.getBool(_kNavLabels) ?? true;
+    _floatingDock = sp.getBool(_kFloatingDock) ?? true;
     _railCollapsed = sp.getBool(_kRailCollapsed) ?? false;
     _kind = Kind.values.firstWhere(
       (Kind v) => v.name == sp.getString(_kKind),
@@ -110,6 +114,13 @@ class UiPrefs extends ChangeNotifier {
     if (v == _navLabels) return;
     _navLabels = v;
     _sp?.setBool(_kNavLabels, v);
+    notifyListeners();
+  }
+
+  void setFloatingDock(bool value) {
+    if (value == _floatingDock) return;
+    _floatingDock = value;
+    _sp?.setBool(_kFloatingDock, value);
     notifyListeners();
   }
 

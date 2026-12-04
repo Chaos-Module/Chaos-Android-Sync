@@ -208,6 +208,7 @@ class _ChaosAppState extends State<ChaosApp>
                           index: _dest.index,
                           onSelect: (i) => _go(Dest.values[i]),
                           labels: navLabels,
+                          floating: prefs.floatingDock,
                         ),
                       ],
                     ),

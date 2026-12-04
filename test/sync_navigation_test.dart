@@ -26,22 +26,28 @@ Future<void> _show(
   var selected = 0;
   await tester.pumpWidget(MaterialApp(
     theme: StudioPalette.theme(Brightness.light, highContrast: highContrast),
-    home: MediaQuery(
-      data: MediaQueryData(
-          disableAnimations: reduceMotion, highContrast: highContrast),
-      child: StatefulBuilder(builder: (context, update) {
-        return Scaffold(
+    home: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: reduceMotion,
+          highContrast: highContrast,
+        ),
+        child: StatefulBuilder(builder: (context, update) {
+          return Scaffold(
             body: Center(
-                child: SyncNavigation(
-          items: _items,
-          index: selected,
-          labels: labels,
-          onSelect: (index) => update(() {
-            changes.add(index);
-            selected = index;
-          }),
-        )));
-      }),
+              child: SyncNavigation(
+                items: _items,
+                index: selected,
+                labels: labels,
+                onSelect: (index) => update(() {
+                  changes.add(index);
+                  selected = index;
+                }),
+              ),
+            ),
+          );
+        }),
+      ),
     ),
   ));
   await tester.pumpAndSettle();
@@ -72,6 +78,60 @@ void main() {
     await tester.tap(_tab('设备'));
     await tester.pump();
     expect(changes, [3]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('文字显隐平滑收放，悬浮与固定共用已选页签', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    var labels = true;
+    var floating = true;
+    late StateSetter update;
+    await tester.pumpWidget(MaterialApp(
+      theme: StudioPalette.theme(Brightness.light),
+      home: StatefulBuilder(
+        builder: (context, setState) {
+          update = setState;
+          return Scaffold(
+            bottomNavigationBar: SyncNavigation(
+              items: _items,
+              index: 2,
+              labels: labels,
+              floating: floating,
+              onSelect: (_) {},
+            ),
+          );
+        },
+      ),
+    ));
+    final surface = find.byKey(const ValueKey('sync-navigation-surface'));
+    final expandedHeight = tester.getSize(surface).height;
+    final floatingWidth = tester.getSize(surface).width;
+    expect(floatingWidth, lessThan(393));
+
+    update(() => labels = false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('设备'), findsOneWidget);
+    final midHeight = tester.getSize(surface).height;
+    expect(midHeight, lessThan(expandedHeight));
+    await tester.pumpAndSettle();
+    expect(find.text('设备'), findsNothing);
+    expect(_tab('设备'), findsOneWidget);
+    expect(tester.getSize(surface).height, lessThan(midHeight));
+
+    update(() {
+      floating = false;
+      labels = true;
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(tester.getSize(surface).width, inExclusiveRange(floatingWidth, 393));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(surface).width, 393);
+    expect(tester.getSize(surface).height, expandedHeight);
+    expect(tester.widget<SyncNavigation>(find.byType(SyncNavigation)).index, 2);
     expect(tester.takeException(), isNull);
   });
 

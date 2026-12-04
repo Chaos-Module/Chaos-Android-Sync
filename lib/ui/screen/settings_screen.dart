@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../font/charset.dart';
 import '../component/app_controls.dart';
+import '../component/layout.dart';
 import '../component/maker_scaffold.dart';
 import '../component/segmented.dart';
 import '../component/paper_card.dart';
@@ -54,6 +55,14 @@ class SettingsScreen extends StatelessWidget {
                 onChanged: prefs.setNavLabels,
                 title: '导航显示文字',
               ),
+              if (!Layout.isRail(context)) ...[
+                const Divider(height: 1),
+                SettingToggle(
+                  value: prefs.floatingDock,
+                  onChanged: prefs.setFloatingDock,
+                  title: '悬浮底栏',
+                ),
+              ],
             ],
           ),
         ),

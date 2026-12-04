@@ -19,9 +19,12 @@ void main() {
     expect(prefs.appearance, Appearance.dark);
     expect(prefs.navLabels, isFalse);
     expect(prefs.defaultNormalize, isFalse);
+    expect(prefs.floatingDock, isTrue);
+    prefs.setFloatingDock(false);
     prefs.setStyle(ThemeStyle.paper);
     prefs = await UiPrefs.load();
     expect(prefs.style, ThemeStyle.paper);
+    expect(prefs.floatingDock, isFalse);
     expect(prefs.navLabels, isFalse);
   });
 }
