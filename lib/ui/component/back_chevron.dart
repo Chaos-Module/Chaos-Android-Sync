@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
@@ -37,7 +38,12 @@ class BackChevron extends StatelessWidget {
       child: Tooltip(
         message: '返回',
         child: studio
-            ? SolidSurface(shape: const CircleBorder(), child: button)
+            ? SolidSurface(
+                shape: ArcadePalette.isActive(context)
+                    ? ArcadePalette.keyShape
+                    : const CircleBorder(),
+                child: button,
+              )
             : Material(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(PaperPalette.shapeSm),

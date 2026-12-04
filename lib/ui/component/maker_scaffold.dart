@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
@@ -70,6 +71,7 @@ class _MakerScaffoldState extends State<MakerScaffold>
     final ThemeData theme = Theme.of(context);
     final bool bar = widget.bottomBar != null;
     final studio = StudioPalette.isActive(context);
+    final arcade = ArcadePalette.isActive(context);
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final double bottomInset = widget.navReserve || keyboardInset > 0
         ? 0
@@ -93,39 +95,65 @@ class _MakerScaffoldState extends State<MakerScaffold>
             Padding(
               padding: EdgeInsets.fromLTRB(Layout.gutter, studio ? 26 : 18,
                   Layout.gutter, studio ? 12 : 6),
-              child: Row(
-                children: <Widget>[
-                  if (widget.leading != null) ...<Widget>[
-                    widget.leading!,
-                    const SizedBox(width: 8),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            widget.title,
-                            style: (studio && widget.leading == null
-                                    ? theme.textTheme.headlineLarge
-                                    : theme.textTheme.headlineSmall)
-                                ?.copyWith(color: tone.onField),
+              child: Container(
+                decoration: arcade
+                    ? BoxDecoration(
+                        border: Border(
+                            bottom:
+                                BorderSide(color: theme.colorScheme.outline)),
+                      )
+                    : null,
+                padding: EdgeInsets.only(bottom: arcade ? 10 : 0),
+                child: Row(
+                  children: <Widget>[
+                    if (arcade && widget.leading == null) ...[
+                      const SizedBox(
+                        width: 7,
+                        height: 31,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: ArcadePalette.orange,
+                            shape: BeveledRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.all(Radius.circular(3)),
+                            ),
                           ),
                         ),
-                        if (widget.subtitle != null) ...<Widget>[
-                          const SizedBox(height: 4),
-                          Text(
-                            widget.subtitle!,
-                            style: theme.textTheme.bodySmall
-                                ?.copyWith(color: tone.muted),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    if (widget.leading != null) ...<Widget>[
+                      widget.leading!,
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              widget.title,
+                              style: (studio && widget.leading == null
+                                      ? theme.textTheme.headlineLarge
+                                      : theme.textTheme.headlineSmall)
+                                  ?.copyWith(color: tone.onField),
+                            ),
                           ),
+                          if (widget.subtitle != null) ...<Widget>[
+                            const SizedBox(height: 4),
+                            Text(
+                              widget.subtitle!,
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: tone.muted),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  ...widget.actions,
-                ],
+                    ...widget.actions,
+                  ],
+                ),
               ),
             ),
           ),

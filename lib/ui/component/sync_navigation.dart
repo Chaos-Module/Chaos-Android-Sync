@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
+import '../theme/arcade_palette.dart';
 import '../theme/motion.dart';
 import 'app_icons.dart';
 import 'layout.dart';
@@ -29,6 +30,7 @@ class SyncNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final width = MediaQuery.sizeOf(context).width;
+    final arcade = ArcadePalette.isActive(context);
     final duration = animationsEnabled(context)
         ? const Duration(milliseconds: 320)
         : Duration.zero;
@@ -36,56 +38,70 @@ class SyncNavigation extends StatelessWidget {
       tween: Tween(end: floating ? 1.0 : 0.0),
       duration: duration,
       curve: Curves.easeInOutCubic,
-      builder: (context, lift, child) => ColoredBox(
-        color: Color.lerp(colors.surfaceContainer, colors.surface, lift)!,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(14 * lift, 0, 14 * lift, 10 * lift),
-            child: Center(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: lerpDouble(width, Layout.maxNav, lift)!,
+      builder: (context, lift, child) {
+        final edge = BorderSide(
+          color: arcade ? colors.outline : colors.outlineVariant,
+          width: (arcade ? 1.2 : 0.7) * lift,
+          style: lift == 0 ? BorderStyle.none : BorderStyle.solid,
+        );
+        final OutlinedBorder shell = arcade
+            ? BeveledRectangleBorder(
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(5 * lift),
+                  topRight: Radius.circular(17 * lift),
+                  bottomLeft: Radius.circular(12 * lift),
+                  bottomRight: Radius.circular(5 * lift),
                 ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(26 * lift),
-                    boxShadow: [
-                      if (lift > 0)
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: (colors.brightness == Brightness.dark
-                                    ? 0.32
-                                    : 0.14) *
-                                lift,
-                          ),
-                          blurRadius: 22 * lift,
-                          spreadRadius: -4 * lift,
-                          offset: Offset(0, 5 * lift),
-                        ),
-                    ],
+                side: edge,
+              )
+            : RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(26 * lift),
+                side: edge,
+              );
+        return ColoredBox(
+          color: Color.lerp(colors.surfaceContainer, colors.surface, lift)!,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(14 * lift, 0, 14 * lift, 10 * lift),
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: lerpDouble(width, Layout.maxNav, lift)!,
                   ),
-                  child: Material(
-                    key: const ValueKey('sync-navigation-surface'),
-                    color: colors.surfaceContainer,
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26 * lift),
-                      side: BorderSide(
-                        color: colors.outlineVariant,
-                        width: 0.7 * lift,
-                        style: lift == 0 ? BorderStyle.none : BorderStyle.solid,
-                      ),
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: shell,
+                      shadows: [
+                        if (lift > 0)
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: (colors.brightness == Brightness.dark
+                                      ? 0.32
+                                      : 0.14) *
+                                  lift,
+                            ),
+                            blurRadius: arcade ? 5 * lift : 22 * lift,
+                            spreadRadius: arcade ? 0 : -4 * lift,
+                            offset: Offset(0, 5 * lift),
+                          ),
+                      ],
                     ),
-                    child: child,
+                    child: Material(
+                      key: const ValueKey('sync-navigation-surface'),
+                      color: colors.surfaceContainer,
+                      clipBehavior: Clip.antiAlias,
+                      shape: shell,
+                      child: child,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: TweenAnimationBuilder<double>(
@@ -132,6 +148,10 @@ class _NavTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final arcade = ArcadePalette.isActive(context);
+    final keyShape = arcade
+        ? ArcadePalette.keyShape
+        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(13));
     return Semantics(
       label: item.label,
       selected: selected,
@@ -142,7 +162,7 @@ class _NavTab extends StatelessWidget {
           message: item.label,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(18),
+            customBorder: keyShape,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Column(
@@ -154,10 +174,10 @@ class _NavTab extends StatelessWidget {
                     curve: Curves.easeOutCubic,
                     width: selected ? 52 : 42,
                     height: 33,
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color:
                           selected ? colors.primary : colors.surfaceContainer,
-                      borderRadius: BorderRadius.circular(13),
+                      shape: keyShape,
                     ),
                     child: TweenAnimationBuilder<double>(
                       tween: Tween(end: selected ? 1.0 : 0.0),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
@@ -33,6 +34,16 @@ class PaperCard extends StatelessWidget {
     final ColorScheme s = Theme.of(context).colorScheme;
     final BorderRadius radius = BorderRadius.circular(PaperPalette.shapeLg);
     final Widget inner = Padding(padding: padding, child: child);
+    if (ArcadePalette.isActive(context)) {
+      return Material(
+        color: tone.card,
+        shape: ArcadePalette.panelShape.copyWith(
+          side: BorderSide(color: s.outline, width: 1.2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null ? inner : InkWell(onTap: onTap, child: inner),
+      );
+    }
     if (StudioPalette.isActive(context)) {
       return Material(
         color: tone.card,
@@ -140,12 +151,14 @@ class SettingRow extends StatelessWidget {
     final studio = StudioPalette.isActive(context);
     return InkWell(
       onTap: onTap,
-      customBorder: studio
-          ? StudioPalette.insetShape(StudioPalette.groupRadius, 10)
-          : const RoundedRectangleBorder(
-              borderRadius:
-                  BorderRadius.all(Radius.circular(PaperPalette.shapeSm)),
-            ),
+      customBorder: ArcadePalette.isActive(context)
+          ? ArcadePalette.keyShape
+          : studio
+              ? StudioPalette.insetShape(StudioPalette.groupRadius, 10)
+              : const RoundedRectangleBorder(
+                  borderRadius:
+                      BorderRadius.all(Radius.circular(PaperPalette.shapeSm)),
+                ),
       child: Container(
         constraints: BoxConstraints(minHeight: studio ? 49 : 0),
         padding: EdgeInsets.symmetric(vertical: studio ? 12 : 10),

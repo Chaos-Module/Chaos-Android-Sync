@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'pack/preview_factory.dart';
 import 'ui/chaos_app.dart';
 import 'ui/prefs.dart';
+import 'ui/theme/arcade_palette.dart';
 import 'ui/theme/studio_palette.dart';
 import 'ui/theme/paper_palette.dart';
 import 'ui/theme/tone.dart';
@@ -27,24 +28,27 @@ class ChaosBandpackApp extends StatelessWidget {
     return AnimatedBuilder(
       animation: prefs,
       builder: (BuildContext context, Widget? _) {
-        final studio = prefs.style == ThemeStyle.studio;
+        ThemeData theme(Brightness brightness, {bool highContrast = false}) =>
+            switch (prefs.style) {
+              ThemeStyle.paper => PaperPalette.theme(brightness),
+              ThemeStyle.studio =>
+                StudioPalette.theme(brightness, highContrast: highContrast),
+              ThemeStyle.arcade =>
+                ArcadePalette.theme(brightness, highContrast: highContrast),
+            };
         return UiPrefsScope(
           prefs: prefs,
           child: MaterialApp(
             title: 'Chaos 同步器',
             debugShowCheckedModeBanner: false,
-            theme: studio
-                ? StudioPalette.theme(Brightness.light)
-                : PaperPalette.theme(Brightness.light),
-            darkTheme: studio
-                ? StudioPalette.theme(Brightness.dark)
-                : PaperPalette.theme(Brightness.dark),
-            highContrastTheme: studio
-                ? StudioPalette.theme(Brightness.light, highContrast: true)
-                : null,
-            highContrastDarkTheme: studio
-                ? StudioPalette.theme(Brightness.dark, highContrast: true)
-                : null,
+            theme: theme(Brightness.light),
+            darkTheme: theme(Brightness.dark),
+            highContrastTheme: prefs.style == ThemeStyle.paper
+                ? null
+                : theme(Brightness.light, highContrast: true),
+            highContrastDarkTheme: prefs.style == ThemeStyle.paper
+                ? null
+                : theme(Brightness.dark, highContrast: true),
             themeAnimationDuration:
                 (MediaQuery.maybeOf(context)?.disableAnimations ??
                         WidgetsBinding.instance.platformDispatcher

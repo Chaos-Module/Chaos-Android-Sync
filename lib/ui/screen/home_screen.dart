@@ -11,6 +11,7 @@ import '../component/feedback_banner.dart';
 import '../component/layout.dart';
 import '../component/maker_route.dart';
 import '../component/paper_card.dart';
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
@@ -71,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final studio = StudioPalette.isActive(context);
+    final arcade = ArcadePalette.isActive(context);
     final rail = Layout.isRail(context);
     final gutter = rail ? Layout.railGutter : Layout.gutter;
 
@@ -82,30 +84,33 @@ class _HomeScreenState extends State<HomeScreen>
           key: const PageStorageKey('home'),
           padding: EdgeInsets.fromLTRB(gutter, 28, gutter, 24),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      'Chaos 同步器',
-                      style: theme.textTheme.headlineLarge,
+            if (arcade)
+              const _ArcadeMasthead()
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Chaos 同步器',
+                        style: theme.textTheme.headlineLarge,
+                      ),
                     ),
                   ),
-                ),
-                if (studio) ...[
-                  const SizedBox(width: 12),
-                  Image.asset(
-                    'assets/brand/app_icon.png',
-                    width: 51,
-                    height: 51,
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
-                  ),
+                  if (studio) ...[
+                    const SizedBox(width: 12),
+                    Image.asset(
+                      'assets/brand/app_icon.png',
+                      width: 51,
+                      height: 51,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                    ),
+                  ],
                 ],
-              ],
-            ),
-            const SizedBox(height: 30),
+              ),
+            SizedBox(height: arcade ? 20 : 30),
             _enter(
               context,
               0,
@@ -114,8 +119,10 @@ class _HomeScreenState extends State<HomeScreen>
                   final font = _ToolTile(
                     title: '字体制作',
                     icon: AppIcons.font,
-                    tint: colors.secondary,
-                    fill: colors.secondaryContainer,
+                    tint: arcade ? ArcadePalette.ink : colors.secondary,
+                    fill: arcade
+                        ? ArcadePalette.orange
+                        : colors.secondaryContainer,
                     onTap: () => _push(
                       context,
                       '字体制作',
@@ -126,8 +133,9 @@ class _HomeScreenState extends State<HomeScreen>
                   final icons = _ToolTile(
                     title: '图标制作',
                     icon: AppIcons.iconPackActive,
-                    tint: colors.tertiary,
-                    fill: colors.tertiaryContainer,
+                    tint: arcade ? ArcadePalette.ink : colors.tertiary,
+                    fill:
+                        arcade ? ArcadePalette.mint : colors.tertiaryContainer,
                     onTap: () => _push(
                       context,
                       '图标制作',
@@ -263,6 +271,72 @@ class _HomeScreenState extends State<HomeScreen>
   }
 }
 
+class _ArcadeMasthead extends StatelessWidget {
+  const _ArcadeMasthead();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const plate = ArcadePalette.cabinet;
+    return Material(
+      key: const ValueKey('arcade-home-masthead'),
+      color: plate,
+      shape: ArcadePalette.panelShape,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          const SizedBox(
+            height: 7,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                    flex: 4, child: ColoredBox(color: ArcadePalette.orange)),
+                Expanded(child: ColoredBox(color: ArcadePalette.mint)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 17, 19),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Chaos 同步器',
+                      style: theme.textTheme.headlineLarge?.copyWith(
+                        color: ArcadePalette.ivory,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                DecoratedBox(
+                  decoration: const ShapeDecoration(
+                    color: ArcadePalette.ivory,
+                    shape: ArcadePalette.panelShape,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: Image.asset(
+                      'assets/brand/app_icon.png',
+                      width: 46,
+                      height: 46,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ToolTile extends StatelessWidget {
   const _ToolTile({
     required this.title,
@@ -282,14 +356,17 @@ class _ToolTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final studio = StudioPalette.isActive(context);
+    final arcade = ArcadePalette.isActive(context);
     final art = SizedBox.square(
       dimension: studio ? 52 : 38,
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: fill,
-          shape: const RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.all(Radius.circular(18)),
-          ),
+          shape: arcade
+              ? ArcadePalette.panelShape
+              : const RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(18)),
+                ),
         ),
         child: AppIcon(icon, size: studio ? 27 : 21, color: tint),
       ),
@@ -360,7 +437,9 @@ class _DeviceButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     final colors = Theme.of(context).colorScheme;
-    final shape = StudioPalette.insetShape(StudioPalette.groupRadius, 6);
+    final shape = ArcadePalette.isActive(context)
+        ? ArcadePalette.panelShape
+        : StudioPalette.insetShape(StudioPalette.groupRadius, 6);
     return PressScale(
       child: Material(
         color: colors.primary,

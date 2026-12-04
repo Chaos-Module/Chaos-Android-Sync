@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
@@ -29,34 +30,42 @@ class Segmented<T extends Object> extends StatelessWidget {
     final tone = ToneScope.of(context);
     final motion = animationsEnabled(context);
     final studio = StudioPalette.isActive(context);
+    final arcade = ArcadePalette.isActive(context);
     final keys = items.keys.toList();
     final index = keys.indexOf(value);
     final offset = keys.length == 1 ? 0.0 : 2 * index / (keys.length - 1) - 1;
-    final thumb = studio && theme.brightness == Brightness.dark
-        ? Color.lerp(tone.capsule, tone.onField, 0.15)!
-        : tone.card;
+    final thumb = arcade
+        ? theme.colorScheme.primary
+        : studio && theme.brightness == Brightness.dark
+            ? Color.lerp(tone.capsule, tone.onField, 0.15)!
+            : tone.card;
     final inset = studio ? 3.0 : padding;
     final minCellHeight =
         studio ? 40.0 : (height - inset * 2).clamp(36.0, double.infinity);
-    final shape = studio
-        ? const StadiumBorder()
-        : const RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.all(Radius.circular(PaperPalette.shapeSm)),
-          );
-    final innerShape = studio
-        ? StadiumBorder(
-            side: BorderSide(
-              color: Colors.white.withValues(
-                alpha: theme.brightness == Brightness.dark ? 0.14 : 0.94,
-              ),
-              width: 0.7,
-            ),
-          )
-        : const RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.all(Radius.circular(PaperPalette.shapeXs)),
-          );
+    final shape = arcade
+        ? ArcadePalette.keyShape
+            .copyWith(side: BorderSide(color: theme.colorScheme.outline))
+        : studio
+            ? const StadiumBorder()
+            : const RoundedRectangleBorder(
+                borderRadius:
+                    BorderRadius.all(Radius.circular(PaperPalette.shapeSm)),
+              );
+    final innerShape = arcade
+        ? ArcadePalette.keyShape
+        : studio
+            ? StadiumBorder(
+                side: BorderSide(
+                  color: Colors.white.withValues(
+                    alpha: theme.brightness == Brightness.dark ? 0.14 : 0.94,
+                  ),
+                  width: 0.7,
+                ),
+              )
+            : const RoundedRectangleBorder(
+                borderRadius:
+                    BorderRadius.all(Radius.circular(PaperPalette.shapeXs)),
+              );
     return Material(
       color: studio ? tone.capsule : tone.field,
       shape: shape,
@@ -115,7 +124,9 @@ class Segmented<T extends Object> extends StatelessWidget {
                                 curve: Curves.easeOut,
                                 style: theme.textTheme.labelLarge?.copyWith(
                                       color: item.key == value
-                                          ? tone.onField
+                                          ? (arcade
+                                              ? theme.colorScheme.onPrimary
+                                              : tone.onField)
                                           : tone.muted,
                                       fontWeight: item.key == value
                                           ? FontWeight.w700

@@ -45,6 +45,7 @@ class SettingsScreen extends StatelessWidget {
                   items: const <ThemeStyle, String>{
                     ThemeStyle.paper: '纸片',
                     ThemeStyle.studio: '简洁',
+                    ThemeStyle.arcade: '街机',
                   },
                   onChanged: prefs.setStyle,
                 ),

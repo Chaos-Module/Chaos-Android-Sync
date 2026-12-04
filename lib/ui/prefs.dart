@@ -84,6 +84,7 @@ class UiPrefs extends ChangeNotifier {
     );
     _style = switch (sp.getString(_kStyle)) {
       'paper' => ThemeStyle.paper,
+      'arcade' => ThemeStyle.arcade,
       _ => ThemeStyle.studio,
     };
     _navLabels = sp.getBool(_kNavLabels) ?? true;

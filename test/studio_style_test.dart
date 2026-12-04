@@ -11,6 +11,7 @@ import 'package:chaos_bandpack/ui/component/resizable_plugin_drawer.dart';
 import 'package:chaos_bandpack/ui/component/segmented.dart';
 import 'package:chaos_bandpack/ui/prefs.dart';
 import 'package:chaos_bandpack/ui/screen/files_screen.dart';
+import 'package:chaos_bandpack/ui/theme/arcade_palette.dart';
 import 'package:chaos_bandpack/ui/theme/studio_palette.dart';
 import 'package:chaos_bandpack/ui/theme/motion.dart';
 import 'package:chaos_bandpack/ui/theme/tone.dart';
@@ -85,6 +86,33 @@ class _FileSession extends ChaosSession {
 }
 
 void main() {
+  testWidgets('设置可以选择街机主题，深色下仍可操作制作页', (tester) async {
+    final prefs = await _boot(tester);
+    await tester.tap(_appTab('设置'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('街机'));
+    await tester.pumpAndSettle();
+    expect(prefs.style, ThemeStyle.arcade);
+    final stored = await SharedPreferences.getInstance();
+    expect(stored.getString('theme_style'), 'arcade');
+
+    await tester.tap(_appTab('首页'));
+    await tester.pumpAndSettle();
+    final masthead = find.byKey(const ValueKey('arcade-home-masthead'));
+    expect(masthead, findsOneWidget);
+    expect(ArcadePalette.isActive(tester.element(masthead)), isTrue);
+    prefs.setAppearance(Appearance.dark);
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(masthead)).brightness, Brightness.dark);
+
+    await tester.tap(find.text('字体制作'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('返回'), findsOneWidget);
+    expect(find.byType(TextField), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('纸片风格在窄屏大字号下保持文字层级，分段选项可操作', (tester) async {
     tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(

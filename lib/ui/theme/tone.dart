@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'studio_palette.dart';
 
-enum ThemeStyle { paper, studio }
+enum ThemeStyle { paper, studio, arcade }
 
 /// 每个页面的色相。制作台有一件事很讲究: 切页时**底色要跟着变**,
 /// 用户不看标题也知道自己在哪一页。
