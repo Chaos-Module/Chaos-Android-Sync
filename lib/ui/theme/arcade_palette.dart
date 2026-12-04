@@ -5,45 +5,31 @@ import 'studio_palette.dart';
 
 /// Color and shape of the optional retro arcade appearance.
 abstract final class ArcadePalette {
-  static const cabinet = Color(0xFF23251F);
-  static const ivory = Color(0xFFF3EAD4);
-  static const orange = Color(0xFFFF763D);
-  static const mint = Color(0xFF6DE0C6);
-  static const amber = Color(0xFFF1C26E);
-  static const coral = Color(0xFFF6A098);
-  static const ink = Color(0xFF231B14);
-
-  static const keyFinish = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [Color(0xFFFFA168), orange, Color(0xFFD95824)],
-    stops: [0, 0.44, 1],
-  );
-
-  static LinearGradient keyFinishFor(Color color) {
-    if (color == orange) return keyFinish;
-    return LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        Color.lerp(color, ivory, 0.40)!,
-        color,
-        Color.lerp(color, ink, 0.18)!,
-      ],
-      stops: keyFinish.stops,
-    );
-  }
+  static const cabinet = Color(0xFF17181C);
+  static const ivory = Color(0xFFF4F3F7);
+  static const yellow = Color(0xFFF6E646);
+  static const orange = Color(0xFFFF764D);
+  static const mint = Color(0xFFB5EF76);
+  static const amber = Color(0xFFFFBB66);
+  static const coral = Color(0xFFFF91AC);
+  static const blue = Color(0xFF9BB9FF);
+  static const ink = Color(0xFF121318);
 
   static const panelShape = BeveledRectangleBorder(
     borderRadius: BorderRadius.only(
-      topLeft: Radius.circular(5),
-      topRight: Radius.circular(17),
-      bottomRight: Radius.circular(5),
-      bottomLeft: Radius.circular(12),
+      topLeft: Radius.circular(4),
+      topRight: Radius.circular(14),
+      bottomRight: Radius.circular(4),
+      bottomLeft: Radius.circular(14),
     ),
   );
   static const keyShape = BeveledRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(5)),
+    borderRadius: BorderRadius.only(
+      topLeft: Radius.circular(3),
+      topRight: Radius.circular(9),
+      bottomRight: Radius.circular(3),
+      bottomLeft: Radius.circular(9),
+    ),
   );
 
   static bool isActive(BuildContext context) =>
@@ -52,35 +38,35 @@ abstract final class ArcadePalette {
   static ThemeData theme(Brightness brightness, {bool highContrast = false}) {
     final dark = brightness == Brightness.dark;
     final text = dark ? ivory : ink;
-    final field = dark ? const Color(0xFF1A201E) : const Color(0xFFEAE3D3);
-    final plate = dark ? const Color(0xFF292A24) : const Color(0xFFFAF4E6);
-    final frame = dark ? const Color(0xFF776F5C) : const Color(0xFF827361);
+    final field = dark ? const Color(0xFF101115) : const Color(0xFFECECF0);
+    final plate = dark ? const Color(0xFF1D1F26) : const Color(0xFFFAFAFD);
+    final frame = dark ? const Color(0xFF666A77) : const Color(0xFF6A6E7B);
     final muted = highContrast
         ? text
         : dark
-            ? const Color(0xFFC0B7A3)
-            : const Color(0xFF5E5144);
-    final groove = dark ? const Color(0xFF393B31) : const Color(0xFFE0D5BD);
+            ? const Color(0xFFB9BBC7)
+            : const Color(0xFF494D5B);
+    final groove = dark ? const Color(0xFF30323D) : const Color(0xFFE4E5EC);
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: orange,
+      primary: yellow,
       onPrimary: ink,
       primaryContainer:
-          dark ? const Color(0xFF553123) : const Color(0xFFFFC395),
+          dark ? const Color(0xFF45401C) : const Color(0xFFF5E9A6),
       onPrimaryContainer: text,
-      secondary: dark ? mint : const Color(0xFF12594D),
+      secondary: dark ? mint : const Color(0xFF385716),
       onSecondary: dark ? ink : ivory,
       secondaryContainer:
-          dark ? const Color(0xFF21423A) : const Color(0xFFC4DECD),
+          dark ? const Color(0xFF2B421E) : const Color(0xFFD7EBBC),
       onSecondaryContainer: text,
-      tertiary: dark ? const Color(0xFFF6CC79) : const Color(0xFF784015),
+      tertiary: dark ? blue : const Color(0xFF2D4A8C),
       onTertiary: dark ? ink : ivory,
       tertiaryContainer:
-          dark ? const Color(0xFF493927) : const Color(0xFFF0D49E),
+          dark ? const Color(0xFF2B385D) : const Color(0xFFDCE6FF),
       onTertiaryContainer: text,
       error: dark ? const Color(0xFFFFA59B) : const Color(0xFF9F281D),
       onError: dark ? ink : Colors.white,
-      errorContainer: dark ? const Color(0xFF522C22) : const Color(0xFFFBDCCF),
+      errorContainer: dark ? const Color(0xFF4B2429) : const Color(0xFFFFDDE5),
       onErrorContainer: text,
       surface: field,
       onSurface: text,
@@ -91,7 +77,7 @@ abstract final class ArcadePalette {
       surfaceContainerHigh: groove,
       surfaceContainerHighest: groove,
       outline: highContrast ? text : frame,
-      outlineVariant: dark ? const Color(0xFF565245) : const Color(0xFFBDAD90),
+      outlineVariant: dark ? const Color(0xFF41434E) : const Color(0xFFBEC0CE),
       inverseSurface: text,
       onInverseSurface: field,
     );
@@ -143,7 +129,7 @@ abstract final class ArcadePalette {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: dark ? orange : const Color(0xFF913711),
+          foregroundColor: dark ? yellow : const Color(0xFF645400),
           shape: keyShape,
           minimumSize: const Size(44, 44),
         ),
@@ -165,15 +151,16 @@ abstract final class ArcadePalette {
           borderRadius: inputRadius,
           borderSide: BorderSide(color: scheme.outlineVariant),
         ),
-        focusedBorder: const OutlineInputBorder(
+        focusedBorder: OutlineInputBorder(
           borderRadius: inputRadius,
-          borderSide: BorderSide(color: orange, width: 2),
+          borderSide: BorderSide(
+              color: dark ? yellow : const Color(0xFF796400), width: 2),
         ),
       ),
       switchTheme: SwitchThemeData(
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return groove;
-          return states.contains(WidgetState.selected) ? mint : frame;
+          return states.contains(WidgetState.selected) ? yellow : frame;
         }),
         thumbColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected) ? ink : ivory),

@@ -107,13 +107,15 @@ class _MakerScaffoldState extends State<MakerScaffold>
                 child: Row(
                   children: <Widget>[
                     if (arcade && widget.leading == null) ...[
-                      const SizedBox(
+                      SizedBox(
                         width: 7,
                         height: 31,
                         child: DecoratedBox(
                           decoration: ShapeDecoration(
-                            color: ArcadePalette.orange,
-                            shape: BeveledRectangleBorder(
+                            color: theme.brightness == Brightness.dark
+                                ? ArcadePalette.yellow
+                                : ArcadePalette.orange,
+                            shape: const BeveledRectangleBorder(
                               borderRadius:
                                   BorderRadius.all(Radius.circular(3)),
                             ),

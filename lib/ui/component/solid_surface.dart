@@ -16,7 +16,6 @@ class SolidSurface extends StatelessWidget {
     if (ArcadePalette.isActive(context) && shape is! BeveledRectangleBorder) {
       return ArcadeFrame(
         color: colors.surfaceContainer,
-        rim: 5,
         child: child,
       );
     }

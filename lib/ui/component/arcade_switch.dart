@@ -21,9 +21,9 @@ class ArcadeSwitch extends StatelessWidget {
     final duration = animationsEnabled(context)
         ? const Duration(milliseconds: 220)
         : Duration.zero;
-    final border = value ? const Color(0xFF528A78) : const Color(0xFF736958);
-    final thumb = value ? ArcadePalette.mint : const Color(0xFFB9AE97);
-    const rail = ArcadePalette.keyShape;
+    final border = value ? ArcadePalette.yellow : const Color(0xFF676975);
+    final thumb = value ? ArcadePalette.yellow : const Color(0xFFA9ABB6);
+    const rail = StadiumBorder();
     final contrast = MediaQuery.highContrastOf(context);
     return Semantics(
       toggled: value,
@@ -46,7 +46,7 @@ class ArcadeSwitch extends StatelessWidget {
                   height: 26,
                   padding: const EdgeInsets.all(3),
                   decoration: ShapeDecoration(
-                    color: const Color(0xFF151917),
+                    color: const Color(0xFF16171B),
                     shape: rail.copyWith(
                       side: BorderSide(
                         color: contrast ? ArcadePalette.ivory : border,
@@ -64,8 +64,8 @@ class ArcadeSwitch extends StatelessWidget {
                             height: 3,
                             duration: duration,
                             color: value
-                                ? ArcadePalette.mint
-                                : const Color(0xFF343831),
+                                ? ArcadePalette.yellow
+                                : const Color(0xFF3A3C46),
                           ),
                         ),
                       ),
@@ -79,11 +79,14 @@ class ArcadeSwitch extends StatelessWidget {
                           width: 30,
                           height: double.infinity,
                           decoration: ShapeDecoration(
-                            gradient: ArcadePalette.keyFinishFor(thumb),
-                            shape: rail,
+                            color: thumb,
+                            shape: ArcadePalette.keyShape,
                           ),
-                          child: const Icon(Icons.drag_handle,
-                              color: ArcadePalette.ink, size: 14),
+                          child: Icon(
+                            value ? Icons.check : Icons.remove,
+                            color: ArcadePalette.ink,
+                            size: 14,
+                          ),
                         ),
                       ),
                     ],

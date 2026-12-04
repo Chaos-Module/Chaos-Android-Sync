@@ -25,7 +25,7 @@
 
 新安装默认使用「简洁」。旧版主题会迁入简洁风格，纸片偏好会保留。简洁风格使用暖白底色、实色分组与黑白主按钮，字体和图标制作以两种点色区分。三种风格共用实色导航栏。手机默认使用悬浮底栏，可在「设置」切换为固定底栏。宽屏（≥900 逻辑像素）使用可折叠的左侧导航。
 
-「街机」把首页做成带厚机壳的同步控制台。内嵌屏幕显示实时连接状态，橙色实体键打开设备页。制作、设置和弹层沿用实体面板和深色内槽。设置使用分色铭牌和内嵌开关。橙色标记首页主操作，琥珀色与薄荷绿用于制作工具和设备状态，珊瑚色用于美化包与商店。视觉构思参考《绝区零》创作谈对城市标识、平面设计和短转场的说明，以及用户提供的复古电子设备界面参考图。主题支持浅色、深色和跟随系统。[HoYoLAB 创作谈](https://www.hoyolab.com/article/27972591)
+「街机」使用一张轨道旁的夜景海报作为首页主视觉，连接状态和快捷键叠在独立的界面层。荧光黄标记主操作与选中项，蓝色和琥珀色区分制作工具，状态使用清晰的文字和颜色。深色面板用墨黑底与冷灰描边划分层级，浅色档保留清晰的浅色内容面板。风格构思参考用户提供的游戏截图与《绝区零》创作谈。[HoYoLAB 创作谈](https://www.hoyolab.com/article/27972591)
 
 「导航显示文字」随底栏高度平滑切换。四个主页面保留滚动位置。切页有短距离滑动和淡入，制作入口有按压反馈，模块抽屉默认占屏幕高度的 60%，可以拖动顶部横条。简洁风格下松手后会吸附至相邻高度。Android 的减少动画设置会关闭这些位移效果。兼容性、权限、进度和诊断信息仍可在对应操作中查看。
 
@@ -130,16 +130,15 @@ flutter test     # 依赖 dart:ui 的: 工程动作、UI 冒烟
 
 标题和界面正文使用得意黑 Smiley Sans，字库之外的字符回退到 MiSans。字库使用上游发行的 v2.0.1 OTF，随 APK 附带 SIL Open Font License 1.1 原文。[上游发行页](https://github.com/atelier-anchor/smiley-sans/releases/tag/v2.0.1)
 
-首页屏幕中的维修台场景由内置 imagegen 生成，随应用分发。源文件为 `assets/arcade/repair-workbench.webp`。
+首页海报由内置 imagegen 生成，随应用分发。文件位于 `assets/arcade/night-line.webp`。
 
 <details>
-<summary>生成提示词</summary>
+<summary>海报生成提示词</summary>
 
 ```text
 Use case: stylized-concept
-Asset type: landscape artwork for the recessed display of an original Android smartwatch synchronization console.
-Primary request: an original late-1990s electronics repair workbench at twilight, viewed from close to the tabletop, with a small unbranded portable test monitor glowing muted mint and a simple rectangular black fitness band on an amber work mat. Stacked analog meters and coiled test leads are softly out of focus. A warm task lamp pools over ivory and charcoal plastics.
-Style and composition: grounded editorial industrial photography with restrained painted warmth and fine grain, panoramic 3:2 landscape. The useful focus is at center-right. Leave the left third and lower-left fairly dark and uncluttered for live interface text. Keep the main items in the central band so a 2:1 crop remains useful. Palette of warm amber, faded ivory, graphite and muted phosphor mint. No text, logos, people, characters, game elements, watermarks, outer CRT border or UI.
+Asset type: landscape illustrated urban poster for a mobile app.
+Create an original illustrated late-night neighborhood street, seen from just under a concrete railway overpass. A record shop window glows warm cream at the far right, an electric cobalt train streaks above it, and a small pool of vermilion light spills across wet asphalt. Set atmospheric petrol blue shadows against a few saturated neon reflections and a pale paper texture. Dynamic anime-background composition with crisp graphic shapes, detailed urban storytelling through newspaper racks, vents and overhead cables, subtle screen-print halftone only in selected shadows, and strong contrast between luminous windows and matte shadow. The upper left is dark negative space for a live app title. Compose the strongest scene at center and right, with no text, glyphs, logo marks or interface. No people, watch, fitness band or consumer product in the foreground. Atmospheric, art-directed, lived-in urban environment, no loud flat collage blocks. Landscape 3:2.
 ```
 
 </details>
