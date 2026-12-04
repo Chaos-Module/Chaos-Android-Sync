@@ -25,7 +25,7 @@ class StoreScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 76),
             child: Column(children: [
-              Icon(AppIcons.store, size: 50, color: tone.muted),
+              AppIcon(AppIcons.store, size: 50, color: tone.muted),
               const SizedBox(height: 16),
               Text('暂无可下载的资源', textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
             ]),

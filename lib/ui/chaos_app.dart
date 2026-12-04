@@ -41,7 +41,7 @@ extension DestInfo on Dest {
         Dest.home => AppIcons.homeActive,
         Dest.store => AppIcons.storeActive,
         Dest.settings => AppIcons.settingsActive,
-        Dest.device => AppIcons.linked,
+        Dest.device => AppIcons.deviceActive,
       };
 
   PageTone tone(BuildContext c) => switch (this) {

@@ -230,7 +230,7 @@ class _GlassSlider extends StatelessWidget {
         Row(
           children: <Widget>[
             Expanded(child: Text(label, style: Theme.of(context).textTheme.bodyMedium)),
-            Text(value.toString(), style: TextStyle(fontSize: 12, color: tone.muted)),
+            Text(value.toString(), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted)),
           ],
         ),
         if (ApplePalette.isActive(context))
@@ -253,7 +253,7 @@ class _GlassSlider extends StatelessWidget {
           label: value.toString(),
           onChanged: (double v) => onChanged(v.round()),
         ),
-        Text(hint, style: TextStyle(fontSize: 11.5, color: tone.muted)),
+        Text(hint, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted)),
       ],
     );
   }

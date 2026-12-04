@@ -278,7 +278,7 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
         IconButton(
           tooltip: '清屏',
           onPressed: () => setState(_screen.reset),
-          icon: const Icon(AppIcons.clear),
+          icon: const AppIcon(AppIcons.clear),
         ),
         if (!running)
           AppButton(
@@ -290,7 +290,7 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
           IconButton(
             tooltip: '关闭会话',
             onPressed: _busy ? null : _close,
-            icon: const Icon(AppIcons.unlinked),
+            icon: const AppIcon(AppIcons.unlinked),
           ),
       ],
       bottomBar: _inputBar(tone, running),
@@ -376,12 +376,12 @@ class _NshScreenState extends State<NshScreen> with WidgetsBindingObserver {
           IconButton(
             tooltip: '中断 (Ctrl+C)',
             onPressed: running ? _interrupt : null,
-            icon: const Icon(Icons.stop_circle_outlined, size: 20),
+            icon: const AppIcon(Icons.stop_circle_outlined, size: 20),
           ),
           IconButton(
             tooltip: '发送',
             onPressed: running && !_busy ? _send : null,
-            icon: const Icon(AppIcons.send, size: 20),
+            icon: const AppIcon(AppIcons.send, size: 20),
           ),
         ],
       ),

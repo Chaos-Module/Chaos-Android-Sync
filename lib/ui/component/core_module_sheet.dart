@@ -345,7 +345,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                           onPressed: _running || _importing || !available
                               ? null
                               : _import,
-                          icon: Icon(apple ? AppIcons.openProject : Icons.file_open_outlined),
+                          icon: const AppIcon(Icons.file_open_outlined),
                         ),
                       IconButton(
                         tooltip: '刷新模块状态',
@@ -355,14 +355,12 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                                 widget.watchIds.isEmpty
                             ? null
                             : () => _refresh(widget.watchIds.toList()),
-                        icon: Icon(apple ? AppIcons.refresh : Icons.refresh),
+                        icon: AppIcon(apple ? AppIcons.refresh : Icons.refresh),
                       ),
-                      IconButton(
-                        tooltip: '关闭',
+                      AppCloseButton(
                         onPressed: _running || _importing
                             ? null
                             : () => Navigator.of(context).pop(_summary),
-                        icon: Icon(apple ? AppIcons.closeFilled : Icons.close),
                       ),
                     ],
                   ),
@@ -489,7 +487,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
               title: title,
               subtitle: Text(description),
               minVerticalPadding: 10,
-              leading: Icon(
+              leading: AppIcon(
                 selected ? AppIcons.selected : AppIcons.unselected,
                 color: selected
                     ? theme.colorScheme.primary
@@ -520,7 +518,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       return IconButton(
         tooltip: '读取模块诊断',
         onPressed: () => _run([id]),
-        icon: const Icon(Icons.description_outlined),
+        icon: const AppIcon(Icons.description_outlined),
       );
     }
     if (module != null &&
@@ -530,7 +528,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       return IconButton(
         tooltip: '移除导入包',
         onPressed: () => _forget(module),
-        icon: const Icon(Icons.delete_outline),
+        icon: const AppIcon(Icons.delete_outline),
       );
     }
     return null;

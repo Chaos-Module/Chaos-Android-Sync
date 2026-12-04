@@ -104,10 +104,7 @@ class NavRail extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(26, 2, 22, 8),
                 child: Text(
                   '导航',
-                  style: TextStyle(
-                    fontSize: 11,
-                    letterSpacing: 0.6,
-                    fontWeight: FontWeight.w600,
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: tone.muted.withValues(alpha: 0.8),
                   ),
                 ),
@@ -168,7 +165,7 @@ class _RailItem extends StatelessWidget {
           scale: active && motion && !apple ? 1.08 : 1,
           duration: motion ? const Duration(milliseconds: 220) : Duration.zero,
           curve: Curves.easeOutCubic,
-          child: Icon(active ? item.activeIcon : item.icon, size: 21, color: fg),
+          child: AppIcon(active ? item.activeIcon : item.icon, size: 21, color: fg),
         ),
         if (labels) ...<Widget>[
           const SizedBox(width: 13),
@@ -241,18 +238,20 @@ class _RailFooter extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(AppIcons.device, size: 15, color: tone.muted),
+                AppIcon(AppIcons.device, size: 15, color: tone.muted),
                 const SizedBox(width: 7),
-                Text(
-                  'ChaosConnect v1',
-                  style: theme.textTheme.bodySmall?.copyWith(color: tone.muted),
+                Flexible(
+                  child: Text(
+                    'ChaosConnect v1',
+                    style: theme.textTheme.bodySmall?.copyWith(color: tone.muted),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             Text(
               '版本 ' + version,
-              style: TextStyle(fontSize: 11.5, color: tone.muted.withValues(alpha: 0.8)),
+              style: theme.textTheme.labelSmall?.copyWith(color: tone.muted),
             ),
           ],
         ),
@@ -287,13 +286,15 @@ class _RailToggle extends StatelessWidget {
                   turns: collapsed ? 0.5 : 0,
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
-                  child: Icon(AppIcons.back, size: 18, color: tone.muted),
+                  child: AppIcon(AppIcons.back, size: 18, color: tone.muted),
                 ),
                 if (!collapsed) ...<Widget>[
                   const SizedBox(width: 10),
-                  Text(
-                    '收起侧栏',
-                    style: TextStyle(fontSize: 12.5, color: tone.muted),
+                  Flexible(
+                    child: Text(
+                      '收起侧栏',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
+                    ),
                   ),
                 ],
               ],

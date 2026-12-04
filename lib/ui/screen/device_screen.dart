@@ -151,7 +151,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           IconButton(
             tooltip: '断开',
             onPressed: _busy ? null : () => _guard((_) => _session.disconnect()),
-            icon: const Icon(AppIcons.unlinked),
+            icon: const AppIcon(AppIcons.unlinked),
           ),
       ],
       children: <Widget>[
@@ -265,7 +265,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               alignment: Alignment.centerLeft,
               child: AppButton(
                 onPressed: locked ? null : () => _connect(reconnect),
-                icon: const Icon(AppIcons.refresh, size: 18),
+                icon: const AppIcon(AppIcons.refresh, size: 18),
                 label: const Text('重连'),
               ),
             ),
@@ -274,7 +274,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               alignment: Alignment.centerLeft,
               child: AppButton(style: AppButtonStyle.plain,
                 onPressed: locked ? null : () => _guard((_) => _session.scan()),
-                icon: const Icon(AppIcons.refresh, size: 18),
+                icon: const AppIcon(AppIcons.refresh, size: 18),
                 label: Text(_session.adapter == 'on' ? '重新读取已配对' : '检查蓝牙'),
               ),
             ),
@@ -285,13 +285,13 @@ class _DeviceScreenState extends State<DeviceScreen> {
           for (final (index, d) in _session.devices.indexed) ...[
             if (apple && index > 0) const Divider(indent: 32),
             SettingRow(
-              leading: apple ? Icon(AppIcons.device, size: 20, color: tone.accent) : null,
+              leading: apple ? AppIcon(AppIcons.device, size: 20, color: tone.accent) : null,
               title: d.name,
               subtitle: d.address,
               onTap: locked || ready ? null : () => _connect(d),
               trailing: ready && _session.connected?.address == d.address
-                  ? const Icon(AppIcons.ok, size: 20)
-                  : const Icon(AppIcons.linked, size: 20),
+                  ? const AppIcon(AppIcons.ok, size: 20)
+                  : const AppIcon(AppIcons.linked, size: 20),
             ),
           ],
           if (!ready) ...<Widget>[
@@ -340,7 +340,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               '大约十秒。手环那边先打开 ChaosConnect, 点「发起蓝牙配对」, 它才会对外应答。',
-              style: TextStyle(fontSize: 11.5, color: tone.muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
           ),
         if (!searching && _searched && fresh.isEmpty)
@@ -348,12 +348,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               '附近没有搜到新设备。手环要停在 ChaosConnect 的配对页才会应答; 已经配过对的直接在上面那一栏点它。',
-              style: TextStyle(fontSize: 12, color: tone.muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
           ),
         for (final SppPeer p in fresh)
           SettingRow(
-            leading: Icon(AppIcons.device, size: 20, color: tone.muted),
+            leading: AppIcon(AppIcons.device, size: 20, color: tone.muted),
             title: p.name.isEmpty ? p.address : p.name,
             subtitle: p.name.isEmpty ? '未配对' : p.address + ' · 未配对',
             trailing: locked
@@ -383,7 +383,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                     await _session.search();
                     if (mounted) setState(() => _searched = true);
                   },
-            icon: const Icon(AppIcons.search, size: 18),
+            icon: const AppIcon(AppIcons.search, size: 18),
             label: Text(_searched ? '再搜一次' : '搜索附近设备'),
           ),
         ),
@@ -392,7 +392,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             padding: const EdgeInsets.only(top: 2),
             child: Text(
               '蓝牙没打开的时候搜不到任何东西。',
-              style: TextStyle(fontSize: 11.5, color: tone.muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
           ),
       ],
@@ -423,7 +423,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   '模块版本太旧: 传文件还行, NSH 和投递包用不了。',
-                  style: TextStyle(fontSize: 12, color: tone.muted),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
                 ),
               ),
           ],
@@ -471,14 +471,14 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   '策略 ${_policyName(a.policy)} · 判定 ${a.authName} · 载波 ${a.android ? 'Android' : '文件桥'}',
-                  style: TextStyle(fontSize: 11.5, color: tone.muted),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
                 ),
               ),
             Align(
               alignment: Alignment.centerLeft,
               child: AppButton(style: AppButtonStyle.plain,
                 onPressed: _busy ? null : () => _guard((_) => _session.refreshAccess()),
-                icon: const Icon(AppIcons.refresh, size: 17),
+                icon: const AppIcon(AppIcons.refresh, size: 17),
                 label: const Text('刷新权限'),
               ),
             ),
@@ -500,7 +500,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
 
   Widget _permIcon(CcAccess? a, int bit) {
     final bool on = a?.allows(bit) ?? false;
-    return Icon(
+    return AppIcon(
       on ? AppIcons.ok : AppIcons.clear,
       size: 20,
       color: on ? const Color(0xFF30A46C) : Colors.grey,
@@ -518,7 +518,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           const SizedBox(height: 2),
           Text(
             canRead ? '浏览、下载、上传、改名和删除手环上的文件' : '手环没给读取权限, 到 ChaosConnect 的 Android 端权限里打开',
-            style: TextStyle(fontSize: 12.5, color: tone.muted),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
           ),
           if (_notes[_DeviceAction.files] case final note?)
             Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
@@ -527,7 +527,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             alignment: Alignment.centerLeft,
             child: AppButton(style: AppButtonStyle.tinted,
               onPressed: !canRead || _busy ? null : _openFiles,
-              icon: const Icon(AppIcons.folder, size: 18),
+              icon: const AppIcon(AppIcons.folder, size: 18),
               label: const Text('打开文件管理'),
             ),
           ),
@@ -568,7 +568,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             supported
                 ? '选一份 .chp 美化包, 手环确认后安装到空闲槽位'
                 : '这份固件不支持资源直传, 可用旧版 .bin 投递表盘',
-            style: TextStyle(fontSize: 12.5, color: tone.muted),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
           ),
           if (_notes[_DeviceAction.install] case final note?)
             Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
@@ -578,7 +578,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             alignment: Alignment.centerLeft,
             child: AppButton(style: AppButtonStyle.tinted,
               onPressed: !supported || _busy ? null : _installPack,
-              icon: const Icon(AppIcons.build, size: 18),
+              icon: const AppIcon(AppIcons.build, size: 18),
               label: const Text('选择美化包'),
             ),
           ),
@@ -669,7 +669,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
         const SizedBox(height: 12),
         AppButton(style: AppButtonStyle.tinted,
           onPressed: _busy || !_ready ? null : _manageCoreModules,
-          icon: const Icon(AppIcons.download, size: 18),
+          icon: const AppIcon(AppIcons.download, size: 18),
           label: const Text('管理模块'),
         ),
       ],
@@ -784,7 +784,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             hasNsh
                 ? (status?.running == true ? '会话运行中，进入终端继续操作' : '可以在手环上执行系统命令')
                 : '需要先开 NSH 权限位(设备侧 /data/chaos/connect-android.cfg)',
-            style: TextStyle(fontSize: 12.5, color: tone.muted),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
           ),
           if (_notes[_DeviceAction.nsh] case final note?)
             Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
@@ -793,7 +793,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             alignment: Alignment.centerLeft,
             child: AppButton(style: AppButtonStyle.tinted,
               onPressed: !hasNsh || _busy ? null : _openTerminal,
-              icon: const Icon(AppIcons.forward, size: 18),
+              icon: const AppIcon(AppIcons.forward, size: 18),
               label: const Text('打开终端'),
             ),
           ),
@@ -854,7 +854,7 @@ class _StatusBadge extends StatelessWidget {
             child: Text(
               label,
               key: ValueKey<String>(label),
-              style: TextStyle(fontSize: 11.5, color: color, fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
             ),
           ),
         ],

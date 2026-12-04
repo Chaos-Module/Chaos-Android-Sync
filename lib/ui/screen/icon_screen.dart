@@ -606,7 +606,7 @@ class _IconScreenState extends State<IconScreen> {
         IconButton(
           tooltip: '批量导入',
           onPressed: _busy ? null : _importMany,
-          icon: const Icon(AppIcons.pickImage),
+          icon: const AppIcon(AppIcons.pickImage),
         ),
       ],
       bottomBar: AppButton(
@@ -617,7 +617,7 @@ class _IconScreenState extends State<IconScreen> {
                 height: 18,
                 child: AppActivityIndicator(size: 16),
               )
-            : const Icon(AppIcons.build, size: 20),
+            : const AppIcon(AppIcons.build, size: 20),
         label: Text(_busy ? '处理中…' : '生成图标（${_filled} 个）'),
       ),
       children: <Widget>[
@@ -836,7 +836,7 @@ class _IconScreenState extends State<IconScreen> {
               children: <Widget>[
                 AppButton(
                   onPressed: _busy || syncReason != null ? null : _syncBeauty,
-                  icon: const Icon(AppIcons.linked, size: 20),
+                  icon: const AppIcon(AppIcons.linked, size: 20),
                   label: const Text('同步图标到手环'),
                 ),
                 if (syncReason != null) ...<Widget>[
@@ -846,7 +846,7 @@ class _IconScreenState extends State<IconScreen> {
                 const SizedBox(height: 8),
                 AppButton(style: AppButtonStyle.secondary,
                   onPressed: _busy ? null : _exportBeauty,
-                  icon: const Icon(AppIcons.saveProject, size: 20),
+                  icon: const AppIcon(AppIcons.saveProject, size: 20),
                   label: const Text('导出图标包 .${BeautyPack.extension}'),
                 ),
                 TextButton(
@@ -913,7 +913,7 @@ class _SlotCell extends StatelessWidget {
                   if (png != null)
                     Image.memory(png!, fit: BoxFit.cover, gaplessPlayback: true)
                   else
-                    Icon(AppIcons.add, color: tone.muted, size: 20),
+                    AppIcon(AppIcons.add, color: tone.muted, size: 20),
                   if (animated)
                     Positioned(
                       left: 3,
@@ -931,7 +931,7 @@ class _SlotCell extends StatelessWidget {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: <Widget>[
-                              Icon(
+                              AppIcon(
                                 AppIcons.play,
                                 size: 10,
                                 color: theme.colorScheme.onPrimary,

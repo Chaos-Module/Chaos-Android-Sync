@@ -24,8 +24,8 @@ class BackChevron extends StatelessWidget {
       onTap: onTap,
       child: SizedBox.square(
         dimension: 44,
-        child: Icon(
-          apple ? Icons.arrow_back_ios_new_rounded : AppIcons.back,
+        child: AppIcon(
+          AppIcons.back,
           size: apple ? 19 : 22,
           color: onTap == null ? tone.muted : tone.onField,
           textDirection: Directionality.of(context),

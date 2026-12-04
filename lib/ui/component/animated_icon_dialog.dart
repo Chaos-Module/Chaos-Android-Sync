@@ -212,13 +212,13 @@ class _AnimatedIconSheetState extends State<_AnimatedIconSheet> {
               AppButton(
                 style: AppButtonStyle.plain,
                 onPressed: _toggle,
-                icon: Icon(_playing ? AppIcons.pause : AppIcons.play, size: 18),
+                icon: AppIcon(_playing ? AppIcons.pause : AppIcons.play, size: 18),
                 label: Text(_playing ? '暂停' : '播放'),
               ),
               AppButton(
                 style: AppButtonStyle.plain,
                 onPressed: _replay,
-                icon: const Icon(AppIcons.refresh, size: 18),
+                icon: const AppIcon(AppIcons.refresh, size: 18),
                 label: const Text('重播'),
               ),
             ],

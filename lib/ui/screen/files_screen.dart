@@ -229,7 +229,7 @@ class _FilesScreenState extends State<FilesScreen> {
       children: [
         Row(
           children: [
-            Icon(AppIcons.folder, size: 18, color: apple ? tone.accent : tone.muted),
+            AppIcon(AppIcons.folder, size: 18, color: apple ? tone.accent : tone.muted),
             const SizedBox(width: 8),
             Expanded(
               child: Tooltip(
@@ -252,19 +252,19 @@ class _FilesScreenState extends State<FilesScreen> {
             AppButton(
               style: AppButtonStyle.plain,
               onPressed: _busy || _path == '/' ? null : () => _open(_parent(_path)),
-              icon: const Icon(Icons.arrow_upward_rounded, size: 17),
+              icon: const AppIcon(Icons.arrow_upward_rounded, size: 17),
               label: const Text('上一级'),
             ),
             AppButton(
               style: AppButtonStyle.plain,
               onPressed: _busy ? null : _refresh,
-              icon: const Icon(AppIcons.refresh, size: 17),
+              icon: const AppIcon(AppIcons.refresh, size: 17),
               label: const Text('刷新'),
             ),
             AppButton(
               style: AppButtonStyle.plain,
               onPressed: _busy ? null : _downloadFolder,
-              icon: const Icon(AppIcons.download, size: 17),
+              icon: const AppIcon(AppIcons.download, size: 17),
               label: const Text('下载此目录'),
             ),
           ],
@@ -281,12 +281,12 @@ class _FilesScreenState extends State<FilesScreen> {
         IconButton(
           tooltip: '新建文件夹',
           onPressed: _busy || !canWrite ? null : _mkdir,
-          icon: const Icon(AppIcons.add),
+          icon: const AppIcon(AppIcons.add),
         ),
         IconButton(
           tooltip: '上传文件',
           onPressed: _busy || !canWrite ? null : _upload,
-          icon: const Icon(AppIcons.upload),
+          icon: const AppIcon(AppIcons.upload),
         ),
       ],
       children: <Widget>[
@@ -297,7 +297,7 @@ class _FilesScreenState extends State<FilesScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: _busy || _error != null
-                ? Text(note, style: TextStyle(fontSize: 12, color: tone.muted))
+                ? Text(note, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted))
                 : FeedbackBanner(ActionFeedback.success(note)),
           ),
         if (_error case final error?)
@@ -312,7 +312,7 @@ class _FilesScreenState extends State<FilesScreen> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               '写权限' + (canWrite ? '已开' : '未开') + ' · 删除权限' + (canDelete ? '已开' : '未开'),
-              style: TextStyle(fontSize: 11.5, color: tone.muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
           ),
         PaperCard(
@@ -328,7 +328,7 @@ class _FilesScreenState extends State<FilesScreen> {
               else if (_entries!.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Text('空目录', style: TextStyle(fontSize: 12.5, color: tone.muted)),
+                  child: Text('空目录', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted)),
                 )
               else
                 for (final (index, entry) in _entries!.indexed) ...[
@@ -349,7 +349,7 @@ class _FilesScreenState extends State<FilesScreen> {
         const SizedBox(height: 6),
         Text(
           '手环断开时会停止下载，已保存的文件会保留。',
-          style: TextStyle(fontSize: 11.5, color: tone.muted),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
         ),
       ],
     );
@@ -469,7 +469,7 @@ class _FileRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 9),
         child: Row(
           children: <Widget>[
-            Icon(
+            AppIcon(
               entry.isDir ? AppIcons.folder : AppIcons.file,
               size: 19,
               color: apple && entry.isDir ? tone.accent : tone.muted,
@@ -487,7 +487,7 @@ class _FileRow extends StatelessWidget {
                   ),
                   Text(
                     entry.isDir ? '目录' : _FilesScreenState._bytes(entry.size),
-                    style: TextStyle(fontSize: 11.5, color: tone.muted),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
                   ),
                 ],
               ),
@@ -496,13 +496,13 @@ class _FileRow extends StatelessWidget {
               IconButton(
                 tooltip: '下载',
                 onPressed: busy ? null : onDownload,
-                icon: const Icon(AppIcons.download, size: 18),
+                icon: const AppIcon(AppIcons.download, size: 18),
               ),
             if (apple && hasActions)
               IconButton(
                 tooltip: '更多',
                 onPressed: busy ? null : () => _showActions(context),
-                icon: const Icon(Icons.more_horiz_rounded, size: 22),
+                icon: const AppIcon(Icons.more_horiz_rounded, size: 22),
               )
             else if (!apple && (onRename != null || onDelete != null))
               PopupMenuButton<String>(
@@ -515,7 +515,7 @@ class _FileRow extends StatelessWidget {
               ],
             ),
             if (apple && entry.isDir && onOpen != null)
-              Icon(Icons.chevron_right_rounded, size: 20, color: tone.muted),
+              AppIcon(AppIcons.chevronRight, size: 20, color: tone.muted),
           ],
         ),
       ),

@@ -190,7 +190,7 @@ class SettingRow extends StatelessWidget {
   }
 }
 
-/// 区块标题(小字全大写那种感觉, 中文用小字加间距)。
+/// 区块标题，字号与表单标签一致。
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {this.trailing, super.key});
 
@@ -200,19 +200,16 @@ class SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final PageTone tone = ToneScope.of(context);
-    final apple = ApplePalette.isActive(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
       child: Row(
         children: <Widget>[
           Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: apple ? 13 : 12,
-                fontWeight: apple ? FontWeight.w600 : FontWeight.w700,
-                letterSpacing: apple ? 0 : 0.8,
-                color: tone.muted,
+            child: Semantics(
+              header: true,
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(color: tone.muted),
               ),
             ),
           ),

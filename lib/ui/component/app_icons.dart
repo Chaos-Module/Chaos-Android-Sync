@@ -1,11 +1,11 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_mingcute/flutter_mingcute.dart';
 
-/// 界面图标。全部来自 MingCute(<https://www.mingcute.com/>)的 Line/Fill 双字形,
-/// 一处定义, 各页只引用 [AppIcons], 不再直接写 Material 的 Icons.*。
-///
-/// 选型原则: 常态用 Line, 选中/激活用同一枚的 Fill —— 同一个语义只换字重,
-/// 形状不变, 底栏与分段器切换时读者不需要重新认图。
+import '../theme/apple_palette.dart';
+
+/// 图标的含义与纸片风格字形。Apple 风格的对应字形由 [AppIcon] 选择。
 abstract final class AppIcons {
   // 底栏与页面导航
   static const IconData home = MingCuteIcons.home1Line;
@@ -32,6 +32,7 @@ abstract final class AppIcons {
   static const IconData unlinked = MingCuteIcons.unlinkLine;
   static const IconData transfer = MingCuteIcons.transferLine;
   static const IconData refresh = MingCuteIcons.refresh2Line;
+
   /// 主动搜附近设备。与 [refresh](重读已配对列表)不是一回事, 所以分开两枚。
   static const IconData search = MingCuteIcons.searchLine;
   static const IconData send = MingCuteIcons.sendLine;
@@ -53,9 +54,8 @@ abstract final class AppIcons {
   static const IconData slots = MingCuteIcons.layoutGridLine;
   static const IconData add = MingCuteIcons.addLine;
   static const IconData clear = MingCuteIcons.closeCircleLine;
-  static const IconData closeFilled = MingCuteIcons.closeCircleFill;
   static const IconData forward = MingCuteIcons.arrowRightLine;
-  static const IconData chevronRight = MingCuteIcons.arrowRightLine;
+  static const IconData chevronRight = MingCuteIcons.rightLine;
 
   // 动图预览: 播放/暂停用同一套圆形图标, 只是换字重。
   static const IconData play = MingCuteIcons.playLine;
@@ -68,4 +68,74 @@ abstract final class AppIcons {
   static const IconData info = MingCuteIcons.informationLine;
   static const IconData warn = MingCuteIcons.alertLine;
   static const IconData error = MingCuteIcons.closeCircleLine;
+}
+
+class AppIcon extends StatelessWidget {
+  const AppIcon(this.icon,
+      {this.size, this.color, this.textDirection, super.key});
+
+  final IconData icon;
+  final double? size;
+  final Color? color;
+  final TextDirection? textDirection;
+
+  static final _appleSymbols = <IconData, IconData>{
+    AppIcons.home: CupertinoIcons.house,
+    AppIcons.homeActive: CupertinoIcons.house_fill,
+    AppIcons.font: CupertinoIcons.textformat,
+    AppIcons.fontActive: CupertinoIcons.textformat,
+    AppIcons.iconPack: CupertinoIcons.rectangle_grid_2x2,
+    AppIcons.iconPackActive: CupertinoIcons.square_grid_2x2_fill,
+    AppIcons.device: CupertinoIcons.bluetooth,
+    AppIcons.deviceActive: CupertinoIcons.bluetooth,
+    AppIcons.settings: CupertinoIcons.gear_alt,
+    AppIcons.settingsActive: CupertinoIcons.gear_alt_fill,
+    AppIcons.store: CupertinoIcons.bag,
+    AppIcons.storeActive: CupertinoIcons.bag_fill,
+    AppIcons.back: CupertinoIcons.chevron_back,
+    AppIcons.linked: CupertinoIcons.link_circle,
+    AppIcons.unlinked: CupertinoIcons.bolt_slash,
+    AppIcons.transfer: CupertinoIcons.arrow_right_arrow_left,
+    AppIcons.refresh: CupertinoIcons.arrow_clockwise,
+    AppIcons.search: CupertinoIcons.search,
+    AppIcons.send: CupertinoIcons.paperplane,
+    AppIcons.download: CupertinoIcons.tray_arrow_down,
+    AppIcons.upload: CupertinoIcons.tray_arrow_up,
+    AppIcons.openProject: CupertinoIcons.folder_open,
+    AppIcons.saveProject: CupertinoIcons.square_arrow_down,
+    AppIcons.file: CupertinoIcons.doc,
+    AppIcons.folder: CupertinoIcons.folder,
+    AppIcons.build: CupertinoIcons.archivebox,
+    AppIcons.pickImage: CupertinoIcons.photo_on_rectangle,
+    AppIcons.slots: CupertinoIcons.rectangle_grid_2x2,
+    AppIcons.add: CupertinoIcons.plus,
+    AppIcons.clear: CupertinoIcons.xmark_circle,
+    AppIcons.forward: CupertinoIcons.arrow_right,
+    AppIcons.chevronRight: CupertinoIcons.chevron_forward,
+    AppIcons.play: CupertinoIcons.play,
+    AppIcons.pause: CupertinoIcons.pause,
+    AppIcons.ok: CupertinoIcons.checkmark_circle,
+    AppIcons.selected: CupertinoIcons.check_mark_circled_solid,
+    AppIcons.unselected: CupertinoIcons.circle,
+    AppIcons.info: CupertinoIcons.info_circle,
+    AppIcons.warn: CupertinoIcons.exclamationmark_triangle,
+    Icons.file_open_outlined: CupertinoIcons.folder_badge_plus,
+    Icons.description_outlined: CupertinoIcons.doc_text,
+    Icons.delete_outline: CupertinoIcons.trash,
+    Icons.delete_outline_rounded: CupertinoIcons.trash,
+    Icons.edit_outlined: CupertinoIcons.pencil,
+    Icons.more_horiz_rounded: CupertinoIcons.ellipsis,
+    Icons.arrow_upward_rounded: CupertinoIcons.arrow_up,
+    Icons.stop_circle_outlined: CupertinoIcons.stop_circle,
+    Icons.bluetooth: CupertinoIcons.bluetooth,
+    Icons.bluetooth_connected: CupertinoIcons.bluetooth,
+  };
+
+  @override
+  Widget build(BuildContext context) => Icon(
+        ApplePalette.isActive(context) ? _appleSymbols[icon] ?? icon : icon,
+        size: size,
+        color: color,
+        textDirection: textDirection,
+      );
 }

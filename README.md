@@ -29,6 +29,8 @@ Apple 风格默认开启液态玻璃底栏。按下时透镜抬起，横拖时�
 
 内容分组使用连续曲线，分段选择和操作按钮使用胶囊形。返回按钮与正文使用 20 dp 的起始边距。内页大标题沿正文边缘展开，滚动时缩为工具栏标题。玻璃表面默认使用较不透明的色调，滚入工具栏的内容逐步模糊。形状规则参考 [Apple 的 Liquid Glass 迁移指南](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass) 和 [同心圆角文档](https://developer.apple.com/documentation/swiftui/concentricrectangle)，半径按 Android 布局适配。
 
+纸片风格使用 MiSans 和统一的文字层级。首页主标题 34 sp，内页标题 28 sp，列表标题 17 sp，辅助说明 13 sp。分段控件随系统字号换行增高。Apple 风格的底栏、文件操作和关闭按钮使用 Flutter 的 Cupertino 图标，纸片风格的常用图标使用 MingCute。字级参考 [Apple 排版指南](https://developer.apple.com/design/human-interface-guidelines/typography)。
+
 - [`.chp` 美化包](docs/CHAOS-PACK-V1.md)：一份只能是字体或图标，含目标机型与资源校验信息。
 - `.chaosproj`：可继续编辑的工程，格式不变。
 - 旧投递表盘 `.bin`：从「打开工程」导入，制作页也保留兼容导出。

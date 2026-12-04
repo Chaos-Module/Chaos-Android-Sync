@@ -10,6 +10,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
+import 'app_icons.dart';
 
 /// 一个目的地(给导航胶囊用)。用 record 而不是 import 上层枚举, 避免循环依赖。
 typedef NavItem = ({String label, IconData icon, IconData activeIcon});
@@ -517,12 +518,12 @@ class _GlassNavCell extends StatelessWidget {
                       if (emphasis < 1)
                         Opacity(
                             opacity: 1 - emphasis,
-                            child: Icon(item.icon,
+                            child: AppIcon(item.icon,
                                 size: labels ? 25 : 27, color: fg)),
                       if (emphasis > 0)
                         Opacity(
                             opacity: emphasis,
-                            child: Icon(item.activeIcon,
+                            child: AppIcon(item.activeIcon,
                                 size: labels ? 25 : 27, color: fg)),
                     ],
                   ),
@@ -575,9 +576,17 @@ class PaperNavCapsule extends StatelessWidget {
     final highContrast = MediaQuery.highContrastOf(context);
     final scheme = Theme.of(context).colorScheme;
     final surface = apple ? tone.card : tone.capsule;
-    final radius = BorderRadius.circular(height / 2);
+    final baseLabelSize = apple ? 11.0 : 12.0;
+    final scale =
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: apple ? 1.5 : 2);
+    final barHeight = height +
+        (labels
+            ? (scale.scale(baseLabelSize) - baseLabelSize)
+                .clamp(0.0, double.infinity)
+            : 0);
+    final radius = BorderRadius.circular(barHeight / 2);
     return Container(
-      height: height,
+      height: barHeight,
       decoration: BoxDecoration(
         color: surface,
         borderRadius: radius,
@@ -604,11 +613,11 @@ class PaperNavCapsule extends StatelessWidget {
                 curve: apple ? Curves.easeInOutCubic : Curves.easeOutCubic,
                 child: Container(
                   width: cellW,
-                  height: height - _pad * 2,
+                  height: barHeight - _pad * 2,
                   decoration: BoxDecoration(
                     color: apple ? scheme.primaryContainer : tone.deep,
                     borderRadius:
-                        BorderRadius.circular((height - _pad * 2) / 2),
+                        BorderRadius.circular((barHeight - _pad * 2) / 2),
                   ),
                 ),
               ),
@@ -658,7 +667,8 @@ class _PaperNavCell extends StatelessWidget {
     final apple = ApplePalette.isActive(context);
     final font = Theme.of(context).textTheme.labelSmall;
     final motion = animationsEnabled(context);
-    final scale = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
+    final scale =
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: apple ? 1.5 : 2);
     final Color fg = active ? (apple ? tone.accent : tone.onDeep) : tone.muted;
     return Semantics(
       button: true,
@@ -675,7 +685,7 @@ class _PaperNavCell extends StatelessWidget {
               duration:
                   motion ? const Duration(milliseconds: 260) : Duration.zero,
               curve: Curves.easeOutCubic,
-              child: Icon(active ? item.activeIcon : item.icon,
+              child: AppIcon(active ? item.activeIcon : item.icon,
                   size: labels ? 21 : 24, color: fg),
             ),
             AnimatedSize(
@@ -690,7 +700,7 @@ class _PaperNavCell extends StatelessWidget {
                             ? const Duration(milliseconds: 160)
                             : Duration.zero,
                         style: (font ?? const TextStyle()).copyWith(
-                          fontSize: 11,
+                          fontSize: apple ? 11 : font?.fontSize ?? 12,
                           height: 1.1,
                           fontWeight:
                               active ? FontWeight.w700 : FontWeight.w500,
@@ -700,7 +710,7 @@ class _PaperNavCell extends StatelessWidget {
                           child: Text(item.label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              textScaler: apple ? scale : null),
+                              textScaler: scale),
                         ),
                       ),
                     )

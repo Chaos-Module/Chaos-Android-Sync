@@ -466,7 +466,7 @@ class _FontScreenState extends State<FontScreen> {
         onPressed: _canBuild ? _build : null,
         icon: _busy
             ? const AppActivityIndicator()
-            : const Icon(AppIcons.build, size: 20),
+            : const AppIcon(AppIcons.build, size: 20),
         label: Text(_busy ? '处理中…' : (_made == null ? '生成字体' : '重新生成')),
       ),
       children: <Widget>[
@@ -479,8 +479,8 @@ class _FontScreenState extends State<FontScreen> {
                 subtitle: _source == null
                     ? '仅支持 TrueType 字体'
                     : '${_source!.length ~/ 1024} KB  ·  ${_pre?.glyphs ?? '?'} 个字形',
-                leading: const Icon(AppIcons.pickFont, size: 22),
-                trailing: const Icon(AppIcons.chevronRight, size: 20),
+                leading: const AppIcon(AppIcons.pickFont, size: 22),
+                trailing: const AppIcon(AppIcons.chevronRight, size: 20),
                 onTap: _busy ? null : _pickFont,
               ),
               if (_pre != null) ...<Widget>[
@@ -711,7 +711,7 @@ class _FontScreenState extends State<FontScreen> {
               children: <Widget>[
                 AppButton(
                   onPressed: _busy || syncReason != null ? null : _syncBeauty,
-                  icon: const Icon(AppIcons.linked, size: 20),
+                  icon: const AppIcon(AppIcons.linked, size: 20),
                   label: const Text('同步字体到手环'),
                 ),
                 if (syncReason != null) ...<Widget>[
@@ -721,7 +721,7 @@ class _FontScreenState extends State<FontScreen> {
                 const SizedBox(height: 8),
                 AppButton(style: AppButtonStyle.secondary,
                   onPressed: _busy ? null : _exportBeauty,
-                  icon: const Icon(AppIcons.saveProject, size: 20),
+                  icon: const AppIcon(AppIcons.saveProject, size: 20),
                   label: const Text('导出字体包 .${BeautyPack.extension}'),
                 ),
                 TextButton(

@@ -215,13 +215,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   children: <Widget>[
                     Text(
                       'Chaos 同步器',
-                      style: (apple ? theme.textTheme.headlineLarge : theme.textTheme.headlineMedium)
-                          ?.copyWith(color: tone.onField),
+                      style: theme.textTheme.headlineLarge?.copyWith(color: tone.onField),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       '制作字体和图标，直接同步到手环',
-                      style: theme.textTheme.bodySmall?.copyWith(color: tone.muted),
+                      style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted),
                     ),
                   ],
                 ),
@@ -358,7 +357,7 @@ class _SmallAction extends StatelessWidget {
         onTap: onTap,
         child: Row(
           children: <Widget>[
-            Icon(icon, size: 20, color: tone.muted),
+            AppIcon(icon, size: 20, color: tone.muted),
             const SizedBox(width: 10),
             Flexible(child: Text(label, style: theme.textTheme.labelLarge)),
           ],
@@ -416,20 +415,20 @@ class _BigCardState extends State<_BigCard> {
                 color: widget.tint.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(apple ? 10 : PaperPalette.shapeMd),
               ),
-              child: Icon(widget.icon, color: widget.tint, size: apple ? 21 : 26),
+              child: AppIcon(widget.icon, color: widget.tint, size: apple ? 21 : 26),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(widget.title, style: apple ? theme.textTheme.titleMedium : theme.textTheme.titleLarge),
+                  Text(widget.title, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 4),
                   Text(widget.desc, style: theme.textTheme.bodySmall?.copyWith(color: tone.muted)),
                 ],
               ),
             ),
-            Icon(apple ? Icons.chevron_right_rounded : AppIcons.chevronRight, color: tone.muted, size: 22),
+            AppIcon(AppIcons.chevronRight, color: tone.muted, size: 22),
           ],
     );
     if (widget.grouped) {

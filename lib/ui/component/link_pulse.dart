@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
+import 'app_icons.dart';
 
 /// 连接状态徽记：一条蓝牙链路正在"接通"的视觉隐喻。
 ///
@@ -90,7 +91,7 @@ class _LinkPulseState extends State<LinkPulse> with SingleTickerProviderStateMix
             foregroundColor: glow,
             child: widget.busy
                 ? CupertinoActivityIndicator(radius: 11, animating: animationsEnabled(context))
-                : Icon(widget.active ? Icons.bluetooth_connected : Icons.bluetooth, size: 23),
+                : AppIcon(widget.active ? Icons.bluetooth_connected : Icons.bluetooth, size: 23),
           ),
         ),
       );
@@ -121,7 +122,7 @@ class _LinkPulseState extends State<LinkPulse> with SingleTickerProviderStateMix
                 ),
                 child: Transform.rotate(
                   angle: widget.busy ? math.sin(t * math.pi * 2) * 0.14 : 0,
-                  child: Icon(
+                  child: AppIcon(
                     Icons.bluetooth,
                     size: widget.size * 0.26,
                     color: glow,

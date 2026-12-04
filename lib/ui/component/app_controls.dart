@@ -236,6 +236,35 @@ class AppActivityIndicator extends StatelessWidget {
       );
 }
 
+class AppCloseButton extends StatelessWidget {
+  const AppCloseButton(
+      {required this.onPressed, this.tooltip = '关闭', super.key});
+
+  final VoidCallback? onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final apple = ApplePalette.isActive(context);
+    final colors = Theme.of(context).colorScheme;
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      style: apple
+          ? IconButton.styleFrom(
+              backgroundColor: colors.surfaceContainerHigh,
+              foregroundColor: colors.onSurfaceVariant,
+              minimumSize: const Size.square(44),
+              shape: const CircleBorder(),
+            )
+          : null,
+      icon: apple
+          ? const Icon(CupertinoIcons.xmark, size: 17)
+          : const Icon(Icons.close),
+    );
+  }
+}
+
 class AppInfoSheet extends StatelessWidget {
   const AppInfoSheet({
     required this.title,
@@ -274,10 +303,9 @@ class AppInfoSheet extends StatelessWidget {
             children: [
               Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
               if (apple)
-                IconButton(
+                AppCloseButton(
                   onPressed: close,
                   tooltip: closeLabel,
-                  icon: const Icon(AppIcons.closeFilled),
                 ),
             ],
           ),
@@ -485,7 +513,7 @@ Future<T?> showAppActionSheet<T>(
                                       horizontal: 15, vertical: 10),
                                   child: Row(children: [
                                     if (item.icon case final icon?) ...[
-                                      Icon(icon, size: 20),
+                                      AppIcon(icon, size: 20),
                                       const SizedBox(width: 12),
                                     ],
                                     Expanded(child: Text(item.label)),

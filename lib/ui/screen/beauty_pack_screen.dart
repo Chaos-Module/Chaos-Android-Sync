@@ -147,7 +147,7 @@ class _BeautyPackScreenState extends State<BeautyPackScreen> {
                 const SizedBox(height: 12),
                 AppButton(
                   onPressed: _busy || reason != null ? null : _send,
-                  icon: const Icon(AppIcons.send),
+                  icon: const AppIcon(AppIcons.send),
                   label: const Text('同步到手环'),
                 ),
               ],

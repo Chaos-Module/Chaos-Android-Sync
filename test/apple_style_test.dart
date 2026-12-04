@@ -3,6 +3,7 @@ import 'package:chaos_bandpack/chaos/session.dart';
 import 'package:chaos_bandpack/chaos/session_scope.dart';
 import 'package:chaos_bandpack/main.dart';
 import 'package:chaos_bandpack/ui/component/app_controls.dart';
+import 'package:chaos_bandpack/ui/component/app_icons.dart';
 import 'package:chaos_bandpack/protocol/ops.dart';
 import 'package:chaos_bandpack/ui/component/nav_capsule.dart';
 import 'package:chaos_bandpack/ui/component/nav_rail.dart';
@@ -84,6 +85,52 @@ class _FileSession extends ChaosSession {
 }
 
 void main() {
+  testWidgets('纸片风格在窄屏大字号下保持文字层级，分段选项可操作', (tester) async {
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(
+        tester.binding.platformDispatcher.clearTextScaleFactorTestValue);
+    final prefs =
+        await _boot(tester, style: 'paper', size: const Size(320, 760));
+    final homeTitle = find.text('Chaos 同步器');
+    expect(tester.widget<Text>(homeTitle).style?.fontSize, 34);
+    final typography = Theme.of(tester.element(homeTitle)).textTheme;
+    expect(typography.bodyLarge?.fontSize, 17);
+    expect(typography.bodySmall?.fontSize, 13);
+    await tester.tap(find.descendant(
+      of: find.byType(PaperNavCapsule),
+      matching: find.text('设置'),
+    ));
+    await tester.pumpAndSettle();
+    final mode = find.byType(Segmented<Appearance>);
+    final dark = find.descendant(of: mode, matching: find.text('深色'));
+    expect(tester.getSize(mode).height, greaterThan(44));
+    await tester.ensureVisible(dark);
+    await tester.tap(dark);
+    await tester.pumpAndSettle();
+    expect(prefs.appearance, Appearance.dark);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Apple 图标与模块面板使用对应的 Cupertino 字形', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: ApplePalette.theme(Brightness.light),
+      home: Material(
+        child: Row(
+          children: [
+            const AppIcon(AppIcons.refresh),
+            AppCloseButton(onPressed: () {}),
+          ],
+        ),
+      ),
+    ));
+    expect(find.byIcon(CupertinoIcons.arrow_clockwise), findsOneWidget);
+    final close = find.byTooltip('关闭');
+    expect(
+        find.descendant(of: close, matching: find.byIcon(CupertinoIcons.xmark)),
+        findsOneWidget);
+    expect(tester.getSize(close).width, greaterThanOrEqualTo(44));
+  });
+
   testWidgets('新安装默认使用 Apple 风格，制作页显示原生控件', (tester) async {
     final prefs = await _boot(tester);
     expect(prefs.style, ThemeStyle.apple);

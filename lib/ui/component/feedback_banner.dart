@@ -66,13 +66,12 @@ class FeedbackBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: foreground, size: 18),
+            AppIcon(icon, color: foreground, size: 18),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 feedback.message,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: foreground, height: 1.45),
+                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
               ),
             ),
           ],

@@ -1,10 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
-/// bandpack 的默认主题「纸」: 冷灰页底 + 暖白卡片, 三个点缀色。
-///
-/// 数值逐个对照 Kotlin 版 ui/theme/PaperPalette.kt, 不要凭感觉调 —— 手环上的
-/// 预览块与 App 里的配色是同一套观感, 改这里也要改 preview 的常量。
+/// 纸片风格的界面配色、字级和形状。
 abstract final class PaperPalette {
   static const fontFamily = 'MiSans';
   static const Color page = Color(0xFFF1F1F1);
@@ -43,6 +40,7 @@ abstract final class PaperPalette {
   static ThemeData theme(Brightness brightness, {ColorScheme? colors}) {
     final bool dark = brightness == Brightness.dark;
     final ColorScheme scheme = colors ?? (dark ? _darkScheme : _lightScheme);
+    final text = _textTheme(scheme).apply(fontFamily: fontFamily);
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -52,19 +50,14 @@ abstract final class PaperPalette {
       fontFamily: fontFamily,
       splashFactory: InkSparkle.splashFactory,
       visualDensity: VisualDensity.standard,
-      textTheme: _textTheme(scheme),
+      textTheme: text,
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         foregroundColor: scheme.onSurface,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: TextStyle(
-          color: scheme.onSurface,
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
-        ),
+        titleTextStyle: text.titleLarge,
       ),
       cardTheme: CardThemeData(
         color: scheme.surface,
@@ -86,7 +79,13 @@ abstract final class PaperPalette {
           borderRadius: BorderRadius.circular(shapeMd),
           borderSide: BorderSide(color: scheme.primary, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        labelStyle: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+        helperStyle: text.bodySmall,
+        errorStyle: text.bodySmall?.copyWith(color: scheme.error),
+        helperMaxLines: 3,
+        errorMaxLines: 3,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -95,12 +94,13 @@ abstract final class PaperPalette {
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(shapeMd)),
           ),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: text.labelLarge,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(0, 44),
+          textStyle: text.labelLarge,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(shapeSm)),
           ),
@@ -109,7 +109,8 @@ abstract final class PaperPalette {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: scheme.inverseSurface,
-        contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+        contentTextStyle:
+            text.bodyMedium?.copyWith(color: scheme.onInverseSurface),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(shapeMd)),
         ),
@@ -127,17 +128,65 @@ abstract final class PaperPalette {
   }
 
   static TextTheme _textTheme(ColorScheme s) => TextTheme(
-        displaySmall: TextStyle(color: s.onSurface, fontWeight: FontWeight.w700, letterSpacing: -0.5),
-        headlineMedium: TextStyle(color: s.onSurface, fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4),
-        headlineSmall: TextStyle(color: s.onSurface, fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.2),
-        titleLarge: TextStyle(color: s.onSurface, fontSize: 18, fontWeight: FontWeight.w600),
-        titleMedium: TextStyle(color: s.onSurface, fontSize: 16, fontWeight: FontWeight.w600),
-        titleSmall: TextStyle(color: s.onSurfaceVariant, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.3),
-        bodyLarge: TextStyle(color: s.onSurface, fontSize: 15, height: 1.45),
-        bodyMedium: TextStyle(color: s.onSurface, fontSize: 14, height: 1.45),
-        bodySmall: TextStyle(color: s.onSurfaceVariant, fontSize: 12.5, height: 1.4),
-        labelLarge: TextStyle(color: s.onSurface, fontSize: 14, fontWeight: FontWeight.w600),
-        labelSmall: TextStyle(color: s.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w500, letterSpacing: 0.4),
+        displaySmall: TextStyle(
+            color: s.onSurface,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5),
+        headlineLarge: TextStyle(
+            color: s.onSurface,
+            fontSize: 34,
+            height: 1.20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5),
+        headlineMedium: TextStyle(
+            color: s.onSurface,
+            fontSize: 28,
+            height: 1.22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3),
+        headlineSmall: TextStyle(
+            color: s.onSurface,
+            fontSize: 28,
+            height: 1.22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3),
+        titleLarge: TextStyle(
+            color: s.onSurface,
+            fontSize: 22,
+            height: 1.27,
+            fontWeight: FontWeight.w700),
+        titleMedium: TextStyle(
+            color: s.onSurface,
+            fontSize: 17,
+            height: 1.30,
+            fontWeight: FontWeight.w600),
+        titleSmall: TextStyle(
+            color: s.onSurfaceVariant,
+            fontSize: 15,
+            height: 1.33,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0),
+        bodyLarge: TextStyle(color: s.onSurface, fontSize: 17, height: 1.35),
+        bodyMedium: TextStyle(color: s.onSurface, fontSize: 16, height: 1.38),
+        bodySmall:
+            TextStyle(color: s.onSurfaceVariant, fontSize: 13, height: 1.40),
+        labelLarge: TextStyle(
+            color: s.onSurface,
+            fontSize: 15,
+            height: 1.30,
+            fontWeight: FontWeight.w600),
+        labelMedium: TextStyle(
+            color: s.onSurfaceVariant,
+            fontSize: 13,
+            height: 1.35,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0),
+        labelSmall: TextStyle(
+            color: s.onSurfaceVariant,
+            fontSize: 12,
+            height: 1.30,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0),
       );
 
   static const ColorScheme _lightScheme = ColorScheme(
