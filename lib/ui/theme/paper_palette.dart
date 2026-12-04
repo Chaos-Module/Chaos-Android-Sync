@@ -36,17 +36,26 @@ abstract final class PaperPalette {
     borderRadius: BorderRadius.all(Radius.circular(shapeLg)),
   );
 
-  static ThemeData theme(Brightness brightness, {ColorScheme? colors}) {
+  static ThemeData theme(
+    Brightness brightness, {
+    ColorScheme? colors,
+    String typeface = fontFamily,
+    List<String>? fontFamilyFallback,
+  }) {
     final bool dark = brightness == Brightness.dark;
     final ColorScheme scheme = colors ?? (dark ? _darkScheme : _lightScheme);
-    final text = _textTheme(scheme).apply(fontFamily: fontFamily);
+    final text = _textTheme(scheme).apply(
+      fontFamily: typeface,
+      fontFamilyFallback: fontFamilyFallback,
+    );
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
       canvasColor: scheme.surface,
-      fontFamily: fontFamily,
+      fontFamily: typeface,
+      fontFamilyFallback: fontFamilyFallback,
       splashFactory: InkSparkle.splashFactory,
       visualDensity: VisualDensity.standard,
       textTheme: text,

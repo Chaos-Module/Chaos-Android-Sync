@@ -293,7 +293,7 @@ class _ArcadeMasthead extends StatelessWidget {
     return ArcadeFrame(
       key: const ValueKey('arcade-home-masthead'),
       color: ArcadePalette.ivory,
-      rim: 6,
+      rim: 8,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -338,7 +338,7 @@ class _ArcadeMasthead extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: AspectRatio(
-                    aspectRatio: 1.95,
+                    aspectRatio: 1.65,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -359,6 +359,7 @@ class _ArcadeMasthead extends StatelessWidget {
                             excludeFromSemantics: true,
                           ),
                         ),
+                        const CustomPaint(painter: _ScreenLines()),
                         const DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -417,12 +418,61 @@ class _ArcadeMasthead extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
-            child: _DeviceButton(onTap: onOpenDevice),
+            child: Row(
+              children: [
+                Expanded(child: _DeviceButton(onTap: onOpenDevice)),
+                const SizedBox(width: 10),
+                const _ConsoleSpeaker(),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+class _ScreenLines extends CustomPainter {
+  const _ScreenLines();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..strokeWidth = 1
+      ..color = const Color(0x1E0E0F0B);
+    for (double y = 1; y < size.height; y += 3) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ScreenLines oldDelegate) => false;
+}
+
+class _ConsoleSpeaker extends StatelessWidget {
+  const _ConsoleSpeaker();
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: ArcadePalette.keyShape.copyWith(
+              side: const BorderSide(color: Color(0xFFB3A385)),
+            ),
+            color: const Color(0xFFE4D8BE),
+          ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            child: Column(
+              children: [
+                _VentSlots(),
+                SizedBox(height: 6),
+                ArcadeMarkings(),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class _VentSlots extends StatelessWidget {
@@ -622,16 +672,7 @@ class _DeviceButton extends StatelessWidget {
                       side: const BorderSide(
                     color: Color(0x66492211),
                   )),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFFF9B60),
-                      ArcadePalette.orange,
-                      Color(0xFFDA5A26)
-                    ],
-                    stops: [0, 0.42, 1],
-                  ),
+                  gradient: ArcadePalette.keyFinish,
                 )
               : null,
           child: InkWell(

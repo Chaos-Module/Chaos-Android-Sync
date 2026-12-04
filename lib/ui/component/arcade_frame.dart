@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/arcade_palette.dart';
+import '../theme/tone.dart';
+
 /// A shallow molded shell around a recessed panel.
 class ArcadeFrame extends StatelessWidget {
   const ArcadeFrame({
@@ -20,11 +23,14 @@ class ArcadeFrame extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final contrast = MediaQuery.highContrastOf(context);
-    const shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(16)),
-    );
-    final inner = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+    const shape = ArcadePalette.panelShape;
+    final inner = BeveledRectangleBorder(
+      borderRadius: const BorderRadius.only(
+        topLeft: Radius.circular(3),
+        topRight: Radius.circular(11),
+        bottomRight: Radius.circular(3),
+        bottomLeft: Radius.circular(7),
+      ),
       side: BorderSide(
         color: contrast ? theme.colorScheme.outline : const Color(0x55342A20),
       ),
@@ -38,12 +44,15 @@ class ArcadeFrame extends StatelessWidget {
           ),
         ),
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xFFE5D7B5), Color(0xFF746B58), Color(0xFFB5A687)]
-              : const [Color(0xFFFFF7E1), Color(0xFFC8B791), Color(0xFFD8C9A4)],
-          stops: const [0, 0.66, 1],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            const Color(0xFFFFF6DF),
+            const Color(0xFFD6C5A3),
+            dark ? const Color(0xFF97866A) : const Color(0xFFAC9A7C),
+            const Color(0xFF716450),
+          ],
+          stops: const [0, 0.09, 0.94, 1],
         ),
         shadows: [
           BoxShadow(
@@ -64,4 +73,114 @@ class ArcadeFrame extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Caption and recessed controls mounted into an arcade case.
+class ArcadeInstrument extends StatelessWidget {
+  const ArcadeInstrument({
+    required this.title,
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(12, 10, 12, 8),
+    super.key,
+  });
+
+  final String title;
+  final Widget child;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final display = ArcadePalette.theme(
+      Brightness.dark,
+      highContrast: MediaQuery.highContrastOf(context),
+    );
+    return ArcadeFrame(
+      color: ArcadePalette.ivory,
+      rim: 5,
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Theme(
+          data: display,
+          child: Builder(
+            builder: (context) => ToneScope(
+              tone: TonePalette.of(context),
+              child: Material(
+                color: const Color(0xFF20211E),
+                shape: ArcadePalette.keyShape.copyWith(
+                  side: const BorderSide(color: Color(0xFF584F3E)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ColoredBox(
+                      color: const Color(0xFF36362E),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  title,
+                                  style: display.textTheme.labelLarge?.copyWith(
+                                    color: ArcadePalette.mint,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const ArcadeMarkings(),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(padding: padding, child: child),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ArcadeMarkings extends StatelessWidget {
+  const ArcadeMarkings({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ExcludeSemantics(
+        child: SizedBox(
+          width: 29,
+          height: 8,
+          child: CustomPaint(painter: _MarkingsPainter()),
+        ),
+      );
+}
+
+class _MarkingsPainter extends CustomPainter {
+  const _MarkingsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..strokeWidth = 3;
+    const colors = [
+      ArcadePalette.mint,
+      Color(0xFF56A690),
+      ArcadePalette.orange,
+    ];
+    for (final (index, color) in colors.indexed) {
+      final x = 2.0 + 8 * index;
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + 5, 0),
+        paint..color = color,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarkingsPainter oldDelegate) => false;
 }

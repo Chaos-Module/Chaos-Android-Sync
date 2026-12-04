@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../font/charset.dart';
 import '../component/app_controls.dart';
+import '../component/arcade_frame.dart';
 import '../component/layout.dart';
 import '../component/maker_scaffold.dart';
 import '../component/segmented.dart';
 import '../component/paper_card.dart';
 import '../prefs.dart';
+import '../theme/arcade_palette.dart';
 import '../theme/tone.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -19,8 +21,9 @@ class SettingsScreen extends StatelessWidget {
     return MakerScaffold(
       title: '设置',
       children: <Widget>[
-        const SectionLabel('外观'),
-        PaperCard(
+        ..._group(
+          context,
+          '外观',
           child: Column(
             children: <Widget>[
               const _SettingLabel('主题'),
@@ -67,8 +70,9 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SectionLabel('制作'),
-        PaperCard(
+        ..._group(
+          context,
+          '制作',
           child: Column(
             children: <Widget>[
               const _SettingLabel('字集档'),
@@ -92,8 +96,9 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SectionLabel('关于'),
-        PaperCard(
+        ..._group(
+          context,
+          '关于',
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
           child: SettingRow(
             title: 'Chaos 同步器',
@@ -113,6 +118,30 @@ class SettingsScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  List<Widget> _group(
+    BuildContext context,
+    String title, {
+    required Widget child,
+    EdgeInsets? padding,
+  }) {
+    if (ArcadePalette.isActive(context)) {
+      return [
+        ArcadeInstrument(
+          title: title,
+          padding: padding ?? const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: child,
+        ),
+      ];
+    }
+    return [
+      SectionLabel(title),
+      PaperCard(
+        padding: padding ?? const EdgeInsets.all(18),
+        child: child,
+      ),
+    ];
   }
 }
 

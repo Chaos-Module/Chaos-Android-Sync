@@ -11,6 +11,13 @@ abstract final class ArcadePalette {
   static const mint = Color(0xFF6DE0C6);
   static const ink = Color(0xFF231B14);
 
+  static const keyFinish = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFFFA168), orange, Color(0xFFD95824)],
+    stops: [0, 0.44, 1],
+  );
+
   static const panelShape = BeveledRectangleBorder(
     borderRadius: BorderRadius.only(
       topLeft: Radius.circular(5),
@@ -72,7 +79,12 @@ abstract final class ArcadePalette {
       inverseSurface: text,
       onInverseSurface: field,
     );
-    final base = PaperPalette.theme(brightness, colors: scheme);
+    final base = PaperPalette.theme(
+      brightness,
+      colors: scheme,
+      typeface: 'SmileySans',
+      fontFamilyFallback: const [PaperPalette.fontFamily],
+    );
     final fonts = base.textTheme;
     final border = BorderSide(color: scheme.outline);
     final filled = FilledButton.styleFrom(

@@ -88,7 +88,8 @@ class Segmented<T extends Object> extends StatelessWidget {
                     heightFactor: 1,
                     child: DecoratedBox(
                       decoration: ShapeDecoration(
-                        color: thumb,
+                        color: arcade ? null : thumb,
+                        gradient: arcade ? ArcadePalette.keyFinish : null,
                         shape: innerShape,
                         shadows: [
                           BoxShadow(

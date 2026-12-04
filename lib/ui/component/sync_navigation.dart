@@ -179,7 +179,13 @@ class _NavTab extends StatelessWidget {
                     width: selected ? 52 : 42,
                     height: 33,
                     decoration: ShapeDecoration(
-                      color: selected ? colors.primary : surface,
+                      color: arcade && selected
+                          ? null
+                          : selected
+                              ? colors.primary
+                              : surface,
+                      gradient:
+                          arcade && selected ? ArcadePalette.keyFinish : null,
                       shape: keyShape,
                     ),
                     child: TweenAnimationBuilder<double>(
