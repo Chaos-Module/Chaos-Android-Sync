@@ -77,16 +77,68 @@ class _HomeScreenState extends State<HomeScreen>
     final rail = Layout.isRail(context);
     final gutter = rail ? Layout.railGutter : Layout.gutter;
 
+    final tools = _enter(
+      context,
+      0,
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final font = _ToolTile(
+            title: '字体制作',
+            icon: AppIcons.font,
+            tint: arcade ? ArcadePalette.ink : colors.secondary,
+            fill: arcade ? ArcadePalette.amber : colors.secondaryContainer,
+            onTap: () => _push(
+              context,
+              '字体制作',
+              FontScreen(onClose: () => Navigator.of(context).pop()),
+              TonePalette.font,
+            ),
+          );
+          final icons = _ToolTile(
+            title: '图标制作',
+            icon: AppIcons.iconPackActive,
+            tint: arcade ? ArcadePalette.ink : colors.tertiary,
+            fill: arcade ? ArcadePalette.blue : colors.tertiaryContainer,
+            onTap: () => _push(
+              context,
+              '图标制作',
+              IconScreen(onClose: () => Navigator.of(context).pop()),
+              TonePalette.icon,
+            ),
+          );
+          final sideBySide = studio
+              ? constraints.maxWidth >=
+                  MediaQuery.textScalerOf(context).scale(200)
+              : Layout.isTwoColumn(context);
+          return sideBySide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: font),
+                    const SizedBox(width: 12),
+                    Expanded(child: icons),
+                  ],
+                )
+              : Column(children: [font, const SizedBox(height: 12), icons]);
+        },
+      ),
+    );
+
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(
             maxWidth: rail ? Layout.wideContent : Layout.maxContent),
         child: ListView(
           key: const PageStorageKey('home'),
-          padding: EdgeInsets.fromLTRB(gutter, 28, gutter, 24),
+          padding: EdgeInsets.fromLTRB(
+              arcade ? 0 : gutter, arcade ? 0 : 28, arcade ? 0 : gutter, 24),
           children: [
             if (arcade)
-              _ArcadeMasthead(onOpenDevice: () => widget.onOpen(Dest.device))
+              _ArcadeMasthead(
+                gutter: gutter,
+                onOpenDevice: () => widget.onOpen(Dest.device),
+                tools: tools,
+              )
             else
               Row(
                 children: [
@@ -111,93 +163,50 @@ class _HomeScreenState extends State<HomeScreen>
                   ],
                 ],
               ),
-            SizedBox(height: arcade ? 20 : 30),
-            _enter(
-              context,
-              0,
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final font = _ToolTile(
-                    title: '字体制作',
-                    icon: AppIcons.font,
-                    tint: arcade ? ArcadePalette.ink : colors.secondary,
-                    fill: arcade
-                        ? ArcadePalette.amber
-                        : colors.secondaryContainer,
-                    onTap: () => _push(
-                      context,
-                      '字体制作',
-                      FontScreen(onClose: () => Navigator.of(context).pop()),
-                      TonePalette.font,
-                    ),
-                  );
-                  final icons = _ToolTile(
-                    title: '图标制作',
-                    icon: AppIcons.iconPackActive,
-                    tint: arcade ? ArcadePalette.ink : colors.tertiary,
-                    fill:
-                        arcade ? ArcadePalette.blue : colors.tertiaryContainer,
-                    onTap: () => _push(
-                      context,
-                      '图标制作',
-                      IconScreen(onClose: () => Navigator.of(context).pop()),
-                      TonePalette.icon,
-                    ),
-                  );
-                  final sideBySide = studio
-                      ? constraints.maxWidth >=
-                          MediaQuery.textScalerOf(context).scale(200)
-                      : Layout.isTwoColumn(context);
-                  return sideBySide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: font),
-                            const SizedBox(width: 12),
-                            Expanded(child: icons),
-                          ],
-                        )
-                      : Column(
-                          children: [font, const SizedBox(height: 12), icons]);
-                },
-              ),
-            ),
+            if (!arcade) const SizedBox(height: 30),
+            if (!arcade) tools,
             const SizedBox(height: 16),
-            _enter(
-              context,
-              1,
-              PaperCard(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Column(
-                  children: [
-                    _ActionRow(
-                      title: '打开工程',
-                      icon: AppIcons.openProject,
-                      accent: ArcadePalette.amber,
-                      onTap: () => _open(context),
-                    ),
-                    const Divider(indent: 32),
-                    _ActionRow(
-                      title: '保存工程',
-                      icon: AppIcons.saveProject,
-                      accent: ArcadePalette.mint,
-                      onTap: () => _save(context),
-                    ),
-                    const Divider(indent: 32),
-                    _ActionRow(
-                      title: '打开美化包',
-                      icon: AppIcons.build,
-                      accent: ArcadePalette.coral,
-                      onTap: () => _openBeautyPack(context),
-                    ),
-                  ],
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: arcade ? gutter : 0),
+              child: _enter(
+                context,
+                1,
+                PaperCard(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Column(
+                    children: [
+                      _ActionRow(
+                        title: '打开工程',
+                        icon: AppIcons.openProject,
+                        accent: ArcadePalette.amber,
+                        onTap: () => _open(context),
+                      ),
+                      const Divider(indent: 32),
+                      _ActionRow(
+                        title: '保存工程',
+                        icon: AppIcons.saveProject,
+                        accent: ArcadePalette.mint,
+                        onTap: () => _save(context),
+                      ),
+                      const Divider(indent: 32),
+                      _ActionRow(
+                        title: '打开美化包',
+                        icon: AppIcons.build,
+                        accent: ArcadePalette.coral,
+                        onTap: () => _openBeautyPack(context),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
             if (_notice case final notice?) ...[
               const SizedBox(height: 12),
-              FeedbackBanner(notice),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: arcade ? gutter : 0),
+                child: FeedbackBanner(notice),
+              ),
             ],
             if (!arcade) ...[
               const SizedBox(height: 16),
@@ -278,9 +287,15 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
 class _ArcadeMasthead extends StatelessWidget {
-  const _ArcadeMasthead({required this.onOpenDevice});
+  const _ArcadeMasthead({
+    required this.gutter,
+    required this.onOpenDevice,
+    required this.tools,
+  });
 
+  final double gutter;
   final VoidCallback onOpenDevice;
+  final Widget tools;
 
   @override
   Widget build(BuildContext context) {
@@ -292,107 +307,112 @@ class _ArcadeMasthead extends StatelessWidget {
             ? '正在连接'
             : '未连接';
     final signal = session.isReady ? ArcadePalette.mint : ArcadePalette.yellow;
-    return Column(
+    return Stack(
       key: const ValueKey('arcade-home-masthead'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ArcadeFrame(
-          color: ArcadePalette.cabinet,
-          child: Stack(
+        const Positioned.fill(child: ColoredBox(color: ArcadePalette.cabinet)),
+        Positioned.fill(
+          child: Image.asset(
+            'assets/arcade/hand-painted-quarter.webp',
+            fit: BoxFit.cover,
+            alignment: const Alignment(0.15, 0.06),
+            excludeFromSemantics: true,
+          ),
+        ),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  const Color(0x8C0B0C12),
+                  Colors.transparent,
+                  const Color(0x4310131A),
+                  theme.colorScheme.surface,
+                ],
+                stops: const [0, 0.35, 0.71, 1],
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Positioned.fill(
-                child: Image.asset(
-                  'assets/arcade/night-line.webp',
-                  fit: BoxFit.cover,
-                  alignment: Alignment.centerRight,
-                  excludeFromSemantics: true,
-                ),
-              ),
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xDD101116),
-                        Color(0x28101116),
-                        Colors.transparent
-                      ],
-                      stops: [0, 0.47, 0.7],
-                    ),
+              Row(
+                children: [
+                  Image.asset(
+                    'assets/brand/app_icon.png',
+                    width: 36,
+                    height: 36,
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
                   ),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 228),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(17, 15, 17, 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Image.asset(
-                        'assets/brand/app_icon.png',
-                        width: 34,
-                        height: 34,
-                        fit: BoxFit.contain,
-                        excludeFromSemantics: true,
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Material(
+                      color: ArcadePalette.ink,
+                      shape: const StadiumBorder(
+                        side: BorderSide(color: Color(0xFF555762)),
                       ),
-                      const SizedBox(height: 7),
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          'Chaos 同步器',
-                          style: theme.textTheme.headlineLarge?.copyWith(
-                            color: ArcadePalette.ivory,
-                            shadows: const [
-                              Shadow(
-                                  color: Color(0xFF0A0B12),
-                                  offset: Offset(2, 2),
-                                  blurRadius: 8),
-                            ],
-                          ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: ArcadePalette.cabinet,
-                          shape: ArcadePalette.keyShape.copyWith(
-                            side: const BorderSide(color: Color(0xFF565866)),
-                          ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.circle, size: 8, color: signal),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: Text(
-                                  status,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: ArcadePalette.ivory,
-                                  ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.circle, size: 8, color: signal),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                status,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: ArcadePalette.ivory,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 48),
+              Semantics(
+                header: true,
+                child: Text(
+                  'Chaos 同步器',
+                  style: theme.textTheme.headlineLarge?.copyWith(
+                    color: ArcadePalette.ivory,
+                    fontSize: 49,
+                    height: 1.03,
+                    shadows: const [
+                      Shadow(
+                        color: Color(0xFF10111C),
+                        offset: Offset(2, 3),
+                        blurRadius: 9,
                       ),
                     ],
                   ),
                 ),
               ),
+              const SizedBox(height: 125),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 198),
+                child: _DeviceButton(onTap: onOpenDevice),
+              ),
+              const SizedBox(height: 17),
+              tools,
             ],
           ),
         ),
-        const SizedBox(height: 9),
-        _DeviceButton(onTap: onOpenDevice),
       ],
     );
   }
@@ -419,45 +439,33 @@ class _ToolTile extends StatelessWidget {
     final studio = StudioPalette.isActive(context);
     final arcade = ArcadePalette.isActive(context);
     if (arcade) {
-      final darkFill = Color.lerp(ArcadePalette.ink, fill, 0.22)!;
       return PressScale(
         child: ArcadeFrame(
-          color: darkFill,
+          color: ArcadePalette.cabinet,
           onTap: onTap,
-          child: Ink(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [ArcadePalette.cabinet, darkFill],
-              ),
-            ),
-            child: CustomPaint(
-              painter: ArcadeHalftone(color: fill.withValues(alpha: 0.15)),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(13, 10, 12, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppIcon(icon, size: 25, color: fill),
-                    const SizedBox(height: 9),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: ArcadePalette.ivory,
-                            ),
-                          ),
-                        ),
-                        AppIcon(AppIcons.chevronRight, color: fill, size: 15),
-                      ],
-                    ),
-                  ],
+          child: Row(
+            children: [
+              Ink(
+                decoration: ShapeDecoration(
+                  color: fill,
+                  shape: ArcadePalette.selectionShape,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 11, 13, 11),
+                  child: AppIcon(icon, size: 23, color: ArcadePalette.ink),
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: ArcadePalette.ivory,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
           ),
         ),
       );
@@ -558,7 +566,7 @@ class _DeviceButton extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final arcade = ArcadePalette.isActive(context);
     final shape = arcade
-        ? ArcadePalette.panelShape
+        ? ArcadePalette.selectionShape
         : StudioPalette.insetShape(StudioPalette.groupRadius, 6);
     return PressScale(
       child: Material(
@@ -568,7 +576,8 @@ class _DeviceButton extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            padding: EdgeInsets.symmetric(
+                horizontal: arcade ? 13 : 18, vertical: arcade ? 12 : 15),
             child: Row(
               children: [
                 AppIcon(AppIcons.device, size: 24, color: colors.onPrimary),

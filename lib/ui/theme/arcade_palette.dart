@@ -32,6 +32,15 @@ abstract final class ArcadePalette {
     ),
   );
 
+  static const selectionShape = BeveledRectangleBorder(
+    borderRadius: BorderRadius.only(
+      topLeft: Radius.circular(2),
+      topRight: Radius.circular(14),
+      bottomLeft: Radius.circular(17),
+      bottomRight: Radius.circular(2),
+    ),
+  );
+
   static bool isActive(BuildContext context) =>
       Theme.of(context).extension<_ArcadeAppearance>() != null;
 

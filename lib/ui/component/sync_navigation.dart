@@ -110,26 +110,29 @@ class SyncNavigation extends StatelessWidget {
         );
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: EdgeInsets.symmetric(
+            horizontal: arcade ? 5 : 8, vertical: arcade ? 5 : 6),
         child: TweenAnimationBuilder<double>(
           tween: Tween(end: labels ? 1.0 : 0.0),
           duration: duration,
           curve: Curves.easeInOutCubic,
-          builder: (context, labelVisibility, _) => Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (i, item) in items.indexed)
-                Expanded(
-                  child: _NavTab(
-                    item: item,
-                    selected: i == index,
-                    labelVisibility: labelVisibility,
-                    duration: duration,
-                    onTap: () => onSelect(i),
+          builder: (context, labelVisibility, _) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, item) in items.indexed)
+                  Expanded(
+                    child: _NavTab(
+                      item: item,
+                      selected: i == index,
+                      labelVisibility: labelVisibility,
+                      duration: duration,
+                      onTap: () => onSelect(i),
+                    ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -157,9 +160,9 @@ class _NavTab extends StatelessWidget {
     final colors = theme.colorScheme;
     final arcade = ArcadePalette.isActive(context);
     final idle = arcade ? ArcadePalette.ivory : colors.onSurfaceVariant;
-    final activeLabel = arcade ? ArcadePalette.yellow : colors.onSurface;
+    final activeLabel = arcade ? ArcadePalette.ink : colors.onSurface;
     final keyShape = arcade
-        ? ArcadePalette.keyShape
+        ? ArcadePalette.selectionShape
         : RoundedRectangleBorder(borderRadius: BorderRadius.circular(13));
     return Semantics(
       label: item.label,
@@ -172,7 +175,13 @@ class _NavTab extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             customBorder: keyShape,
-            child: ConstrainedBox(
+            child: Container(
+              decoration: arcade
+                  ? ShapeDecoration(
+                      color: selected ? colors.primary : Colors.transparent,
+                      shape: keyShape,
+                    )
+                  : null,
               constraints: const BoxConstraints(minHeight: 48),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -183,10 +192,13 @@ class _NavTab extends StatelessWidget {
                     curve: Curves.easeOutCubic,
                     width: selected ? 52 : 42,
                     height: 33,
-                    decoration: ShapeDecoration(
-                      color: selected ? colors.primary : Colors.transparent,
-                      shape: keyShape,
-                    ),
+                    decoration: arcade
+                        ? null
+                        : ShapeDecoration(
+                            color:
+                                selected ? colors.primary : Colors.transparent,
+                            shape: keyShape,
+                          ),
                     child: TweenAnimationBuilder<double>(
                       tween: Tween(end: selected ? 1.0 : 0.0),
                       duration: duration,
@@ -198,7 +210,9 @@ class _NavTab extends StatelessWidget {
                                 : 0),
                         child: AppIcon(
                           selected ? item.activeIcon : item.icon,
-                          color: Color.lerp(idle, colors.onPrimary, selection),
+                          color: arcade
+                              ? (selected ? ArcadePalette.ink : idle)
+                              : Color.lerp(idle, colors.onPrimary, selection),
                           size: 22,
                         ),
                       ),

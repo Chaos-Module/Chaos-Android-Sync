@@ -5,6 +5,7 @@ import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
+import 'arcade_frame.dart';
 
 /// The labels determine the height when accessibility text needs to wrap.
 class Segmented<T extends Object> extends StatelessWidget {
@@ -43,8 +44,7 @@ class Segmented<T extends Object> extends StatelessWidget {
     final minCellHeight =
         studio ? 40.0 : (height - inset * 2).clamp(36.0, double.infinity);
     final shape = arcade
-        ? ArcadePalette.keyShape
-            .copyWith(side: BorderSide(color: theme.colorScheme.outline))
+        ? StadiumBorder(side: BorderSide(color: theme.colorScheme.outline))
         : studio
             ? const StadiumBorder()
             : const RoundedRectangleBorder(
@@ -52,7 +52,7 @@ class Segmented<T extends Object> extends StatelessWidget {
                     BorderRadius.all(Radius.circular(PaperPalette.shapeSm)),
               );
     final innerShape = arcade
-        ? ArcadePalette.keyShape
+        ? ArcadePalette.selectionShape
         : studio
             ? StadiumBorder(
                 side: BorderSide(
@@ -75,6 +75,10 @@ class Segmented<T extends Object> extends StatelessWidget {
         padding: EdgeInsets.all(inset),
         child: Stack(
           children: [
+            if (arcade)
+              const Positioned.fill(
+                child: CustomPaint(painter: ArcadeHalftone()),
+              ),
             if (index >= 0)
               Positioned.fill(
                 child: AnimatedAlign(
