@@ -151,7 +151,13 @@ class _NavTab extends StatelessWidget {
     final colors = theme.colorScheme;
     final arcade = ArcadePalette.isActive(context);
     final idle = arcade ? ArcadePalette.ivory : colors.onSurfaceVariant;
-    final activeLabel = arcade ? ArcadePalette.orange : colors.onSurface;
+    final keyColor = switch (item.icon) {
+      AppIcons.device => ArcadePalette.mint,
+      AppIcons.settings => ArcadePalette.amber,
+      AppIcons.store => ArcadePalette.coral,
+      _ => ArcadePalette.orange,
+    };
+    final activeLabel = arcade ? keyColor : colors.onSurface;
     final surface = arcade ? ArcadePalette.cabinet : colors.surfaceContainer;
     final keyShape = arcade
         ? ArcadePalette.keyShape
@@ -184,8 +190,9 @@ class _NavTab extends StatelessWidget {
                           : selected
                               ? colors.primary
                               : surface,
-                      gradient:
-                          arcade && selected ? ArcadePalette.keyFinish : null,
+                      gradient: arcade && selected
+                          ? ArcadePalette.keyFinishFor(keyColor)
+                          : null,
                       shape: keyShape,
                     ),
                     child: TweenAnimationBuilder<double>(

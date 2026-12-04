@@ -35,7 +35,7 @@ class Segmented<T extends Object> extends StatelessWidget {
     final index = keys.indexOf(value);
     final offset = keys.length == 1 ? 0.0 : 2 * index / (keys.length - 1) - 1;
     final thumb = arcade
-        ? theme.colorScheme.primary
+        ? ArcadePalette.amber
         : studio && theme.brightness == Brightness.dark
             ? Color.lerp(tone.capsule, tone.onField, 0.15)!
             : tone.card;
@@ -89,7 +89,8 @@ class Segmented<T extends Object> extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: ShapeDecoration(
                         color: arcade ? null : thumb,
-                        gradient: arcade ? ArcadePalette.keyFinish : null,
+                        gradient:
+                            arcade ? ArcadePalette.keyFinishFor(thumb) : null,
                         shape: innerShape,
                         shadows: [
                           BoxShadow(

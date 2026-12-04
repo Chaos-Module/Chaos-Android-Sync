@@ -79,12 +79,14 @@ class ArcadeFrame extends StatelessWidget {
 class ArcadeInstrument extends StatelessWidget {
   const ArcadeInstrument({
     required this.title,
+    required this.accent,
     required this.child,
     this.padding = const EdgeInsets.fromLTRB(12, 10, 12, 8),
     super.key,
   });
 
   final String title;
+  final Color accent;
   final Widget child;
   final EdgeInsets padding;
 
@@ -114,7 +116,7 @@ class ArcadeInstrument extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ColoredBox(
-                      color: const Color(0xFF36362E),
+                      color: Color.lerp(const Color(0xFF292C27), accent, 0.16)!,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
                         child: Row(
@@ -125,7 +127,7 @@ class ArcadeInstrument extends StatelessWidget {
                                 child: Text(
                                   title,
                                   style: display.textTheme.labelLarge?.copyWith(
-                                    color: ArcadePalette.mint,
+                                    color: accent,
                                   ),
                                 ),
                               ),

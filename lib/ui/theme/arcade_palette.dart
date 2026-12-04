@@ -9,6 +9,8 @@ abstract final class ArcadePalette {
   static const ivory = Color(0xFFF3EAD4);
   static const orange = Color(0xFFFF763D);
   static const mint = Color(0xFF6DE0C6);
+  static const amber = Color(0xFFF1C26E);
+  static const coral = Color(0xFFF6A098);
   static const ink = Color(0xFF231B14);
 
   static const keyFinish = LinearGradient(
@@ -17,6 +19,20 @@ abstract final class ArcadePalette {
     colors: [Color(0xFFFFA168), orange, Color(0xFFD95824)],
     stops: [0, 0.44, 1],
   );
+
+  static LinearGradient keyFinishFor(Color color) {
+    if (color == orange) return keyFinish;
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color.lerp(color, ivory, 0.40)!,
+        color,
+        Color.lerp(color, ink, 0.18)!,
+      ],
+      stops: keyFinish.stops,
+    );
+  }
 
   static const panelShape = BeveledRectangleBorder(
     borderRadius: BorderRadius.only(
@@ -36,7 +52,7 @@ abstract final class ArcadePalette {
   static ThemeData theme(Brightness brightness, {bool highContrast = false}) {
     final dark = brightness == Brightness.dark;
     final text = dark ? ivory : ink;
-    final field = dark ? const Color(0xFF1B1C18) : const Color(0xFFEAE3D3);
+    final field = dark ? const Color(0xFF1A201E) : const Color(0xFFEAE3D3);
     final plate = dark ? const Color(0xFF292A24) : const Color(0xFFFAF4E6);
     final frame = dark ? const Color(0xFF776F5C) : const Color(0xFF827361);
     final muted = highContrast
@@ -157,7 +173,7 @@ abstract final class ArcadePalette {
       switchTheme: SwitchThemeData(
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return groove;
-          return states.contains(WidgetState.selected) ? orange : frame;
+          return states.contains(WidgetState.selected) ? mint : frame;
         }),
         thumbColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected) ? ink : ivory),

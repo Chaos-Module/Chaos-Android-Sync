@@ -4,6 +4,8 @@ import 'package:chaos_bandpack/chaos/session_scope.dart';
 import 'package:chaos_bandpack/main.dart';
 import 'package:chaos_bandpack/ui/component/app_controls.dart';
 import 'package:chaos_bandpack/ui/component/app_icons.dart';
+import 'package:chaos_bandpack/ui/component/arcade_switch.dart';
+import 'package:chaos_bandpack/ui/component/paper_card.dart';
 import 'package:chaos_bandpack/protocol/ops.dart';
 import 'package:chaos_bandpack/ui/component/sync_navigation.dart';
 import 'package:chaos_bandpack/ui/component/nav_rail.dart';
@@ -96,6 +98,23 @@ void main() {
     expect(prefs.style, ThemeStyle.arcade);
     final stored = await SharedPreferences.getInstance();
     expect(stored.getString('theme_style'), 'arcade');
+
+    final dockLabel = find.text('悬浮底栏');
+    final dockRow =
+        find.ancestor(of: dockLabel, matching: find.byType(SettingRow));
+    final dockSwitch =
+        find.descendant(of: dockRow, matching: find.byType(ArcadeSwitch));
+    await tester.ensureVisible(dockSwitch);
+    await tester.pumpAndSettle();
+    final floating = prefs.floatingDock;
+    await tester.tap(dockSwitch);
+    await tester.pumpAndSettle();
+    expect(prefs.floatingDock, !floating);
+    await tester.tap(dockLabel);
+    await tester.pumpAndSettle();
+    expect(prefs.floatingDock, floating);
+    expect(Theme.of(tester.element(dockLabel)).textTheme.bodyMedium?.fontFamily,
+        'SmileySans');
 
     await tester.tap(_appTab('首页'));
     await tester.pumpAndSettle();

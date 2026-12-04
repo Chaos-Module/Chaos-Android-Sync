@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../theme/arcade_palette.dart';
-import 'arcade_frame.dart';
 import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
+import 'arcade_frame.dart';
+import 'arcade_switch.dart';
 
 /// 纸片卡。默认档是纯白(比页底亮), MD3 档按色相轻微染色。
 ///
@@ -81,8 +82,9 @@ class AppSwitch extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) =>
-      Switch(value: value, onChanged: onChanged);
+  Widget build(BuildContext context) => ArcadePalette.isActive(context)
+      ? ArcadeSwitch(value: value, onChanged: onChanged)
+      : Switch(value: value, onChanged: onChanged);
 }
 
 class SettingToggle extends StatelessWidget {

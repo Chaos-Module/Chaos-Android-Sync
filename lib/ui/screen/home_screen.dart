@@ -122,7 +122,7 @@ class _HomeScreenState extends State<HomeScreen>
                     icon: AppIcons.font,
                     tint: arcade ? ArcadePalette.ink : colors.secondary,
                     fill: arcade
-                        ? ArcadePalette.orange
+                        ? ArcadePalette.amber
                         : colors.secondaryContainer,
                     onTap: () => _push(
                       context,
@@ -174,18 +174,21 @@ class _HomeScreenState extends State<HomeScreen>
                     _ActionRow(
                       title: '打开工程',
                       icon: AppIcons.openProject,
+                      accent: ArcadePalette.amber,
                       onTap: () => _open(context),
                     ),
                     const Divider(indent: 32),
                     _ActionRow(
                       title: '保存工程',
                       icon: AppIcons.saveProject,
+                      accent: ArcadePalette.mint,
                       onTap: () => _save(context),
                     ),
                     const Divider(indent: 32),
                     _ActionRow(
                       title: '打开美化包',
                       icon: AppIcons.build,
+                      accent: ArcadePalette.coral,
                       onTap: () => _openBeautyPack(context),
                     ),
                   ],
@@ -289,7 +292,7 @@ class _ArcadeMasthead extends StatelessWidget {
             ? '正在连接'
             : '未连接';
     final motion = animationsEnabled(context);
-    final signal = session.isReady ? ArcadePalette.mint : ArcadePalette.orange;
+    final signal = session.isReady ? ArcadePalette.mint : ArcadePalette.amber;
     return ArcadeFrame(
       key: const ValueKey('arcade-home-masthead'),
       color: ArcadePalette.ivory,
@@ -399,7 +402,9 @@ class _ArcadeMasthead extends StatelessWidget {
                                         overflow: TextOverflow.ellipsis,
                                         style: theme.textTheme.labelMedium
                                             ?.copyWith(
-                                          color: ArcadePalette.ivory,
+                                          color: session.isReady
+                                              ? ArcadePalette.mint
+                                              : ArcadePalette.ivory,
                                         ),
                                       ),
                                     ),
@@ -531,7 +536,7 @@ class _ToolTile extends StatelessWidget {
     if (arcade) {
       return PressScale(
         child: ArcadeFrame(
-          color: ArcadePalette.ivory,
+          color: Color.lerp(fill, ArcadePalette.ivory, 0.25)!,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(6),
@@ -540,7 +545,7 @@ class _ToolTile extends StatelessWidget {
               children: [
                 Container(
                   decoration: BoxDecoration(
-                    color: ArcadePalette.cabinet,
+                    color: Color.lerp(ArcadePalette.cabinet, fill, 0.08)!,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   padding:
@@ -627,17 +632,33 @@ class _ToolTile extends StatelessWidget {
 }
 
 class _ActionRow extends StatelessWidget {
-  const _ActionRow(
-      {required this.title, required this.icon, required this.onTap});
+  const _ActionRow({
+    required this.title,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+  });
 
   final String title;
   final IconData icon;
+  final Color accent;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => SettingRow(
         title: title,
-        leading: AppIcon(icon, size: 20),
+        leading: ArcadePalette.isActive(context)
+            ? SizedBox.square(
+                dimension: 29,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    gradient: ArcadePalette.keyFinishFor(accent),
+                    shape: ArcadePalette.keyShape,
+                  ),
+                  child: AppIcon(icon, size: 17, color: ArcadePalette.ink),
+                ),
+              )
+            : AppIcon(icon, size: 20),
         trailing: AppIcon(
           AppIcons.chevronRight,
           size: 17,

@@ -24,6 +24,7 @@ class SettingsScreen extends StatelessWidget {
         ..._group(
           context,
           '外观',
+          ArcadePalette.mint,
           child: Column(
             children: <Widget>[
               const _SettingLabel('主题'),
@@ -73,6 +74,7 @@ class SettingsScreen extends StatelessWidget {
         ..._group(
           context,
           '制作',
+          ArcadePalette.amber,
           child: Column(
             children: <Widget>[
               const _SettingLabel('字集档'),
@@ -99,6 +101,7 @@ class SettingsScreen extends StatelessWidget {
         ..._group(
           context,
           '关于',
+          ArcadePalette.coral,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
           child: SettingRow(
             title: 'Chaos 同步器',
@@ -122,7 +125,8 @@ class SettingsScreen extends StatelessWidget {
 
   List<Widget> _group(
     BuildContext context,
-    String title, {
+    String title,
+    Color accent, {
     required Widget child,
     EdgeInsets? padding,
   }) {
@@ -130,6 +134,7 @@ class SettingsScreen extends StatelessWidget {
       return [
         ArcadeInstrument(
           title: title,
+          accent: accent,
           padding: padding ?? const EdgeInsets.fromLTRB(12, 10, 12, 8),
           child: child,
         ),
