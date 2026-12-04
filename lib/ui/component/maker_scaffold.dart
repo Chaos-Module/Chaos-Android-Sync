@@ -1,11 +1,14 @@
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageFilter, lerpDouble;
 
 import 'package:flutter/material.dart';
 
+import '../prefs.dart';
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import '../theme/tone.dart';
+import 'glass_surface.dart';
 import 'layout.dart';
+import 'nav_capsule.dart';
 import 'paper_card.dart';
 
 /// 内页统一骨架: 大标题 + 副标题 + 可滚动内容 + 底部留白(避开导航胶囊)。
@@ -74,13 +77,17 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
     // 有底栏时列表末尾要留够按钮本身的高度, 否则最后一行会永远躲在按钮背后。
     // 宽屏没有底栏胶囊, 这段留白就白留了 —— 侧栏模式只留正常页脚。
     final bool rail = Layout.isRail(context);
+    final bool apple = ApplePalette.isActive(context);
+    final prefs = UiPrefsScope.of(context);
+    final double chromeReserve = apple && widget.navReserve && !rail && prefs.navGlass
+        ? NavCapsule.heightOf(context, prefs.navLabels) + NavCapsule.bottomInset(context) + 18
+        : 0;
     final double tail = bar
         ? (widget.navReserve ? 150 : 96)
-        : (widget.navReserve ? (rail ? 40 : 120) : 32);
+        : (widget.navReserve ? (rail ? 40 : (chromeReserve > 120 ? chromeReserve : 120)) : 32);
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final double barPad =
         widget.navReserve && !rail ? 104 : 20 + MediaQuery.paddingOf(context).bottom;
-    final bool apple = ApplePalette.isActive(context);
     final footer = bar ? _footer(tone, barPad) : null;
 
     if (apple) {
@@ -171,42 +178,78 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
           pinned: true,
           automaticallyImplyLeading: false,
           clipBehavior: Clip.hardEdge,
-          leading: widget.leading == null ? null : Center(child: widget.leading),
+          leadingWidth: widget.leading == null ? null : Layout.gutter + 44,
+          leading: widget.leading == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsetsDirectional.only(start: Layout.gutter),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: widget.leading,
+                  ),
+                ),
           actions: [
             if (widget.actions.isNotEmpty)
               Padding(
-                padding: const EdgeInsetsDirectional.only(end: 12),
+                padding: const EdgeInsetsDirectional.only(end: Layout.gutter),
                 child: Center(
-                  child: AppleToolbarSurface(
+                  child: GlassSurface(
+                    shape: const StadiumBorder(),
                     child: Row(mainAxisSize: MainAxisSize.min, children: widget.actions),
                   ),
                 ),
               ),
           ],
           toolbarHeight: toolbarHeight,
-          expandedHeight: toolbarHeight + (isRoot ? 36 : 46),
+          expandedHeight: isRoot ? toolbarHeight + 30 : toolbarHeight + 43,
           backgroundColor: Colors.transparent,
           foregroundColor: tone.onField,
           surfaceTintColor: Colors.transparent,
           scrolledUnderElevation: 0,
-          flexibleSpace: Stack(
-            fit: StackFit.expand,
-            children: [
-              _AppleScrollEdge(color: tone.field),
-              FlexibleSpaceBar(
-                centerTitle: false,
-                expandedTitleScale: 1.65,
-                collapseMode: CollapseMode.none,
-                titlePadding: EdgeInsetsDirectional.only(start: widget.leading == null ? Layout.gutter : 58, end: 12, bottom: 12),
-                title: Text(
-                  widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textScaler: scale.clamp(maxScaleFactor: 1.35),
-                  style: theme.textTheme.titleLarge?.copyWith(color: tone.onField, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
+          flexibleSpace: Builder(
+            builder: (context) {
+              final toolbar = context.dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
+              final collapseRange = toolbar.maxExtent - toolbar.minExtent;
+              final collapse = collapseRange == 0
+                  ? 1.0
+                  : ((toolbar.maxExtent - toolbar.currentExtent) / collapseRange).clamp(0.0, 1.0);
+              final compact = Curves.easeInOut.transform(collapse);
+              final controls = Layout.gutter + widget.actions.length * 47;
+              final available = MediaQuery.sizeOf(context).width * 0.37;
+              const backClearance = Layout.gutter + 49;
+              final margin = isRoot
+                  ? Layout.gutter
+                  : controls.clamp(backClearance, available.clamp(backClearance, 155.0));
+              final titleStyle = TextStyle.lerp(
+                theme.textTheme.headlineLarge,
+                theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                compact,
+              );
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  _AppleScrollEdge(color: tone.field, collapse: collapse),
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: lerpDouble(Layout.gutter, margin, compact)!,
+                    ).copyWith(bottom: 6 * (1 - compact)),
+                    child: Align(
+                      alignment: AlignmentDirectional(-1 + compact, 1 - compact),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textScaler: scale.clamp(maxScaleFactor: 1.35),
+                          style: titleStyle?.copyWith(color: tone.onField),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
         SliverPadding(
@@ -215,7 +258,7 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
             children: [
               if (widget.subtitle case final subtitle?)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.only(bottom: 10),
                   child: Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted)),
                 ),
               ..._spaced(widget.children),
@@ -258,54 +301,30 @@ class _MakerScaffoldState extends State<MakerScaffold> with SingleTickerProvider
       );
 }
 
-/// Floating navigation controls share one glass surface.
-class AppleToolbarSurface extends StatelessWidget {
-  const AppleToolbarSurface({required this.child, super.key});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final solid = MediaQuery.highContrastOf(context);
-    final shape = StadiumBorder(
-      side: BorderSide(
-        color: Colors.white.withValues(alpha: theme.brightness == Brightness.dark ? 0.12 : 0.66),
-      ),
-    );
-    final button = Material(
-      color: colors.surfaceContainer.withValues(alpha: solid ? 1 : 0.80),
-      shape: shape,
-      child: child,
-    );
-    return ClipPath(
-      clipper: ShapeBorderClipper(shape: shape),
-      child: solid
-          ? button
-          : BackdropFilter(filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: button),
-    );
-  }
-}
-
 class _AppleScrollEdge extends StatelessWidget {
-  const _AppleScrollEdge({required this.color});
+  const _AppleScrollEdge({required this.color, required this.collapse});
 
   final Color color;
+  final double collapse;
 
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.highContrastOf(context)) return ColoredBox(color: color);
+    if (collapse == 0) return const SizedBox.expand();
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        filter: ImageFilter.blur(sigmaX: 14 * collapse, sigmaY: 14 * collapse),
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [color, color.withValues(alpha: 0.9), color.withValues(alpha: 0.68)],
-              stops: const [0, 0.76, 1],
+              colors: [
+                color.withValues(alpha: 0.98 * collapse),
+                color.withValues(alpha: 0.92 * collapse),
+                color.withValues(alpha: 0.72 * collapse),
+              ],
+              stops: const [0, 0.73, 1],
             ),
           ),
         ),

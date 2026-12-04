@@ -5,7 +5,7 @@ import '../theme/motion.dart';
 import '../theme/paper_palette.dart';
 import '../theme/tone.dart';
 import 'app_icons.dart';
-import 'maker_scaffold.dart';
+import 'glass_surface.dart';
 
 /// 二级页左上角的返回。
 ///
@@ -37,7 +37,7 @@ class BackChevron extends StatelessWidget {
       child: Tooltip(
         message: '返回',
         child: apple
-            ? AppleToolbarSurface(child: button)
+            ? GlassSurface(shape: const CircleBorder(), child: button)
             : Material(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(PaperPalette.shapeSm),

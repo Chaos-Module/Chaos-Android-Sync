@@ -6,6 +6,7 @@ import 'package:flutter/physics.dart';
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import 'feedback_banner.dart';
+import 'glass_surface.dart';
 
 class ResizablePluginDrawer extends StatefulWidget {
   const ResizablePluginDrawer({
@@ -162,10 +163,9 @@ class _ResizablePluginDrawerState extends State<ResizablePluginDrawer>
     if (!apple) return child;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-      child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainer,
+      child: GlassSurface(
         shape: ApplePalette.sheetShape,
-        clipBehavior: Clip.antiAlias,
+        panel: true,
         child: child,
       ),
     );

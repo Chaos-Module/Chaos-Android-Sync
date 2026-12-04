@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../theme/apple_palette.dart';
 import '../theme/motion.dart';
 import 'app_icons.dart';
+import 'glass_surface.dart';
 import 'paper_card.dart';
 
 enum AppButtonStyle { primary, tinted, plain, secondary, destructive }
@@ -252,50 +253,58 @@ class AppInfoSheet extends StatelessWidget {
     final apple = ApplePalette.isActive(context);
     final theme = Theme.of(context);
     void close() => Navigator.of(context).pop();
+    final contents = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (apple)
+            Center(
+              child: Container(
+                width: 34,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
+              if (apple)
+                IconButton(
+                  onPressed: close,
+                  tooltip: closeLabel,
+                  icon: const Icon(AppIcons.closeFilled),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...children,
+          if (!apple)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: close, child: Text(closeLabel)),
+            ),
+        ],
+      ),
+    );
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       child: SingleChildScrollView(
-        child: PaperCard(
-          appleShape: ApplePalette.sheetShape,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (apple)
-                Center(
-                  child: Container(
-                    width: 34,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-              Row(
-                children: [
-                  Expanded(
-                      child: Text(title, style: theme.textTheme.titleLarge)),
-                  if (apple)
-                    IconButton(
-                      onPressed: close,
-                      tooltip: closeLabel,
-                      icon: const Icon(AppIcons.closeFilled),
-                    ),
-                ],
+        child: apple
+            ? GlassSurface(
+                shape: ApplePalette.sheetShape,
+                panel: true,
+                child: contents,
+              )
+            : PaperCard(
+                padding: EdgeInsets.zero,
+                child: contents,
               ),
-              const SizedBox(height: 10),
-              ...children,
-              if (!apple)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(onPressed: close, child: Text(closeLabel)),
-                ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -322,44 +331,49 @@ class AppAlert extends StatelessWidget {
     final theme = Theme.of(context);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+      backgroundColor: Colors.transparent,
       shape: ApplePalette.sheetShape,
       clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 338),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge),
-              const SizedBox(height: 10),
-              content,
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: AppButtonStyle.secondary,
-                      label: const Text('取消', textAlign: TextAlign.center),
+      child: GlassSurface(
+        shape: ApplePalette.sheetShape,
+        panel: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 338),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge),
+                const SizedBox(height: 10),
+                content,
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: AppButtonStyle.secondary,
+                        label: const Text('取消', textAlign: TextAlign.center),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: AppButton(
-                      onPressed: onConfirm,
-                      style: destructive
-                          ? AppButtonStyle.destructive
-                          : AppButtonStyle.primary,
-                      label: Text(action, textAlign: TextAlign.center),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppButton(
+                        onPressed: onConfirm,
+                        style: destructive
+                            ? AppButtonStyle.destructive
+                            : AppButtonStyle.primary,
+                        label: Text(action, textAlign: TextAlign.center),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -400,10 +414,12 @@ Future<bool?> showAppConfirmation({
     );
 
 class AppActionSheetItem<T> {
-  const AppActionSheetItem(this.value, this.label, {this.destructive = false});
+  const AppActionSheetItem(this.value, this.label,
+      {this.icon, this.destructive = false});
 
   final T value;
   final String label;
+  final IconData? icon;
   final bool destructive;
 }
 
@@ -419,6 +435,7 @@ Future<T?> showAppActionSheet<T>(
       transitionDuration: animationsEnabled(context)
           ? const Duration(milliseconds: 280)
           : Duration.zero,
+      barrierColor: Colors.black.withValues(alpha: 0.32),
       pageBuilder: (dialog, _, __) {
         final theme = Theme.of(dialog);
         return Align(
@@ -428,55 +445,64 @@ Future<T?> showAppActionSheet<T>(
             child: SafeArea(
               minimum: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: SingleChildScrollView(
-                child: PaperCard(
-                  appleShape: ApplePalette.sheetShape,
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 9),
-                        child: Text(title,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleMedium),
-                      ),
-                      Material(
-                        color: theme.colorScheme.surfaceContainerHigh,
-                        shape: ApplePalette.insetShape(
-                            ApplePalette.sheetRadius, 14),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final (index, item) in items.indexed) ...[
-                              if (index > 0)
-                                const Divider(
-                                    height: 1, indent: 14, endIndent: 14),
-                              CupertinoButton(
-                                onPressed: () =>
-                                    Navigator.of(dialog).pop(item.value),
-                                minimumSize: const Size(44, 50),
-                                foregroundColor: item.destructive
-                                    ? theme.colorScheme.error
-                                    : theme.colorScheme.onSurface,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 10),
-                                child: Text(item.label,
-                                    textAlign: TextAlign.center),
-                              ),
-                            ],
-                          ],
+                child: GlassSurface(
+                  shape: ApplePalette.sheetShape,
+                  panel: true,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 11),
+                          child: Text(title,
+                              textAlign: TextAlign.start,
+                              style: theme.textTheme.titleMedium),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      AppButton(
-                        onPressed: () => Navigator.of(dialog).pop(),
-                        style: AppButtonStyle.secondary,
-                        label: const Text('取消'),
-                      ),
-                    ],
+                        Material(
+                          color: theme.colorScheme.surfaceContainerHigh
+                              .withValues(alpha: 0.83),
+                          shape: ApplePalette.insetShape(
+                              ApplePalette.sheetRadius, 14),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final (index, item) in items.indexed) ...[
+                                if (index > 0)
+                                  const Divider(
+                                      height: 1, indent: 14, endIndent: 14),
+                                CupertinoButton(
+                                  onPressed: () =>
+                                      Navigator.of(dialog).pop(item.value),
+                                  minimumSize: const Size(44, 50),
+                                  foregroundColor: item.destructive
+                                      ? theme.colorScheme.error
+                                      : theme.colorScheme.onSurface,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 15, vertical: 10),
+                                  child: Row(children: [
+                                    if (item.icon case final icon?) ...[
+                                      Icon(icon, size: 20),
+                                      const SizedBox(width: 12),
+                                    ],
+                                    Expanded(child: Text(item.label)),
+                                  ]),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        AppButton(
+                          onPressed: () => Navigator.of(dialog).pop(),
+                          style: AppButtonStyle.secondary,
+                          label: const Text('取消'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -484,9 +510,15 @@ Future<T?> showAppActionSheet<T>(
           ),
         );
       },
-      transitionBuilder: (_, animation, __, child) => SlideTransition(
-        position: Tween(begin: const Offset(0, 1), end: Offset.zero)
-            .animate(animation.drive(CurveTween(curve: Curves.easeOutCubic))),
-        child: child,
-      ),
+      transitionBuilder: (_, animation, __, child) {
+        final eased = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+        return FadeTransition(
+          opacity: eased,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, 0.16), end: Offset.zero)
+                .animate(eased),
+            child: child,
+          ),
+        );
+      },
     );

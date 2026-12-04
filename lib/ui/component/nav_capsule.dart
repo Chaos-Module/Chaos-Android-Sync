@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -36,30 +38,48 @@ class NavCapsule extends StatefulWidget {
 
   static const double height = 62;
   static const double _pad = 5;
+  static const double edge = 22;
+
+  static double bottomInset(BuildContext context) =>
+      math.max(18, MediaQuery.viewPaddingOf(context).bottom + 5);
+
+  static double heightOf(BuildContext context, bool labels) =>
+      height +
+      (labels
+          ? (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0.0, 11.0)
+          : 0);
 
   @override
   State<NavCapsule> createState() => _NavCapsuleState();
 }
 
 class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
-  static const _spring =
-      SpringDescription(mass: 1, stiffness: 360, damping: 34);
+  static const _travel =
+      SpringDescription(mass: 1, stiffness: 290, damping: 27);
+  static const _followSpring =
+      SpringDescription(mass: 1, stiffness: 1050, damping: 55);
+  static const _verticalSpring =
+      SpringDescription(mass: 1, stiffness: 420, damping: 32);
   static const _tolerance = Tolerance(distance: 0.003, velocity: 0.02);
-  static const _restHeight = NavCapsule.height - 2 * NavCapsule._pad;
-  static const _restWidth = 78.0;
+  static const _itemWidth = 86.0;
 
   late final _position = AnimationController.unbounded(
     vsync: this,
     value: widget.index.toDouble(),
   );
-  late final _lift = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 100),
-    reverseDuration: const Duration(milliseconds: 180),
-  );
+  late final _lift = AnimationController.unbounded(vsync: this, value: 0);
   late int _target = widget.index;
+  int? _fingerSlot;
   bool _dragging = false;
+  bool _releasing = false;
   bool _motion = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _position.addListener(_finishLift);
+    _lift.addListener(_finishLift);
+  }
 
   @override
   void didChangeDependencies() {
@@ -67,6 +87,7 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
     _motion = animationsEnabled(context);
     if (!_motion) {
       _dragging = false;
+      _releasing = false;
       _lift.value = 0;
       _settle(widget.index);
     }
@@ -95,8 +116,8 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
     if (!_motion) {
       _position.value = target;
     } else {
-      _position.animateWith(SpringSimulation(
-        _spring,
+      _position.animateWith(ScrollSpringSimulation(
+        _travel,
         _position.value,
         target,
         velocity,
@@ -107,62 +128,97 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
 
   void _select(int index) {
     if (index == widget.index) return;
-    HapticFeedback.selectionClick();
     widget.onSelect(index);
   }
 
   void _tap(int index) {
-    _settle(index);
     if (_motion) {
-      // Keep the feedback visible even when a quick tap ends before the lift.
-      _lift.forward().then((_) {
-        if (mounted && !_dragging) _lift.reverse();
-      });
+      HapticFeedback.selectionClick();
+      _rise();
+      _releasing = true;
     }
+    _settle(index);
+    _finishLift();
     _select(index);
   }
 
   void _press(int index) {
     if (!_motion || _dragging) return;
+    _releasing = false;
+    _fingerSlot = index;
     _settle(index);
-    _lift.forward();
+    _rise();
+  }
+
+  void _rise() => _animateLift(1);
+
+  void _animateLift(double target) {
+    _lift.animateWith(ScrollSpringSimulation(
+      _verticalSpring,
+      _lift.value,
+      target,
+      _lift.velocity,
+      tolerance: _tolerance,
+    ));
+  }
+
+  void _finishLift() {
+    if (_releasing &&
+        _lift.value >= 0.94 &&
+        (_position.value - _target).abs() < 0.06) {
+      _releasing = false;
+      _animateLift(0);
+    }
   }
 
   void _cancelPress() {
     if (!_motion || _dragging) return;
-    _lift.reverse();
+    _releasing = false;
+    _fingerSlot = null;
+    _animateLift(0);
     _settle(widget.index);
   }
 
   void _cancelDrag() {
     if (!_dragging) return;
     _dragging = false;
-    _lift.reverse();
-    _settle(widget.index);
+    _cancelPress();
   }
 
-  double _slot(double x, double cell, bool rtl) {
-    final offset = (x - NavCapsule._pad) / cell - 0.5;
+  double _slot(double x, double cell, double inset, bool rtl) {
+    final offset = (x - inset) / cell - 0.5;
     return rtl ? widget.items.length - 1 - offset : offset;
   }
 
-  void _follow(double x, double cell, bool rtl) {
-    final slot = _slot(x, cell, rtl);
-    // Keep the lens under the finger across the dock and ease it at the edges.
+  void _follow(double x, double cell, double inset, bool rtl) {
+    final slot = _slot(x, cell, inset, rtl);
     final edge = slot.clamp(0.0, widget.items.length - 1.0);
-    _position.value = edge + (slot - edge).clamp(-1.0, 1.0) * 0.12;
+    final extra = slot - edge;
+    final target = edge + 0.2 * extra / (1 + extra.abs());
+    final next = edge.round();
+    if (next != _fingerSlot) {
+      _fingerSlot = next;
+      HapticFeedback.selectionClick();
+    }
+    _position.animateWith(ScrollSpringSimulation(
+      _followSpring,
+      _position.value,
+      target,
+      _position.velocity,
+      tolerance: _tolerance,
+    ));
   }
 
   LiquidGlassSettings _material(bool dark) {
     final base =
         dark ? LiquidGlassSettings.ios27Dark : LiquidGlassSettings.ios27Light;
     return base.copyWith(
-      glassColor: (dark ? const Color(0xFF242426) : const Color(0xFFF9F9FB))
-          .withValues(alpha: 0.40 + widget.glassTint * 0.0034),
-      blur: 0.8 + widget.glassBlur * 0.06,
-      thickness: 22,
-      rimLight: dark ? 0.88 : 0.72,
-      rimShade: 0.45,
+      glassColor: (dark ? const Color(0xFF232637) : const Color(0xFFF7F9FF))
+          .withValues(alpha: 0.76 + widget.glassTint * 0.0024),
+      blur: 0.6 + widget.glassBlur * 0.068,
+      thickness: 24,
+      rimLight: dark ? 0.93 : 0.84,
+      rimShade: dark ? 0.49 : 0.37,
       shadow: const [],
     );
   }
@@ -173,7 +229,8 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
     final dark = theme.brightness == Brightness.dark;
     final contrast = MediaQuery.highContrastOf(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    const radius = BorderRadius.all(Radius.circular(NavCapsule.height / 2));
+    final barHeight = NavCapsule.heightOf(context, widget.labels);
+    final radius = BorderRadius.circular(barHeight / 2);
     final body = contrast
         ? DecoratedBox(
             decoration: BoxDecoration(
@@ -194,8 +251,7 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
               ],
             ),
             child: AdaptiveGlass(
-              shape: const LiquidRoundedRectangle(
-                  borderRadius: NavCapsule.height / 2),
+              shape: LiquidRoundedRectangle(borderRadius: barHeight / 2),
               settings: _material(dark),
               allowElevation: false,
               child: const SizedBox.expand(),
@@ -203,15 +259,28 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
           );
     return RepaintBoundary(
       child: SizedBox(
-        width: widget.items.length * _restWidth + 2 * NavCapsule._pad,
-        height: NavCapsule.height,
+        width: widget.items.length * _itemWidth + 2 * NavCapsule._pad,
+        height: barHeight,
         child: LayoutBuilder(builder: (context, constraints) {
-          final cell = (constraints.maxWidth - 2 * NavCapsule._pad) /
-              widget.items.length;
+          final overlap = ((constraints.maxWidth - 230) / 10).clamp(0.0, 11.0);
+          final inset = NavCapsule._pad + overlap / 2;
+          final cell = (constraints.maxWidth - 2 * inset) / widget.items.length;
           return Listener(
             // Flutter reports a canceled pointer as drag-end after horizontal
             // recognition. Restore the confirmed selection before that callback.
-            onPointerCancel: (_) => _cancelDrag(),
+            onPointerDown: (event) {
+              final x = event.localPosition.dx;
+              if (event.buttons != kPrimaryButton ||
+                  x < inset ||
+                  x > constraints.maxWidth - inset) return;
+              _press(_slot(event.localPosition.dx, cell, inset, rtl)
+                  .round()
+                  .clamp(0, widget.items.length - 1));
+            },
+            onPointerCancel: (_) {
+              _dragging = false;
+              _cancelPress();
+            },
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,
@@ -219,12 +288,14 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
                   ? null
                   : (details) {
                       _dragging = true;
-                      _lift.forward();
-                      _follow(details.localPosition.dx, cell, rtl);
+                      _releasing = false;
+                      _rise();
+                      _follow(details.localPosition.dx, cell, inset, rtl);
                     },
               onHorizontalDragUpdate: !_motion
                   ? null
-                  : (details) => _follow(details.localPosition.dx, cell, rtl),
+                  : (details) =>
+                      _follow(details.localPosition.dx, cell, inset, rtl),
               onHorizontalDragEnd: !_motion
                   ? null
                   : (details) {
@@ -233,12 +304,18 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
                       final velocity = (details.primaryVelocity ?? 0) /
                           cell *
                           (rtl ? -1 : 1);
+                      final underFinger = _fingerSlot ?? widget.index;
+                      final target =
+                          _slot(details.localPosition.dx, cell, inset, rtl);
                       final destination =
-                          (_position.value + velocity.clamp(-8, 8) * 0.075)
+                          (target + velocity.clamp(-12, 12) * 0.09)
                               .round()
+                              .clamp(underFinger - 1, underFinger + 1)
                               .clamp(0, widget.items.length - 1);
-                      _lift.reverse();
+                      _fingerSlot = null;
+                      _releasing = true;
                       _settle(destination, velocity: velocity.clamp(-8.0, 8.0));
+                      _finishLift();
                       _select(destination);
                     },
               onHorizontalDragCancel: !_motion ? null : _cancelDrag,
@@ -250,30 +327,31 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
                   AnimatedBuilder(
                     animation: Listenable.merge([_position, _lift]),
                     builder: (context, _) {
-                      final lift = Curves.easeOutCubic.transform(_lift.value);
+                      final lift = _lift.value.clamp(0.0, 1.0);
                       final slot =
                           _motion ? _position.value : widget.index.toDouble();
-                      final width = (cell - 2) * (1 + lift * 0.10);
-                      final height = _restHeight + lift * 9;
+                      final stretch =
+                          (_position.velocity.abs() * 0.011).clamp(0.0, 0.16) *
+                              lift;
+                      final width =
+                          (cell + overlap + 14 * lift) * (1 + stretch);
+                      final height =
+                          (barHeight - 2 * NavCapsule._pad + lift * 13) *
+                              (1 - stretch * 0.52);
                       final resting = dark
-                          ? const Color(0x22FFFFFF)
-                          : const Color(0x13000000);
+                          ? const Color(0xA5171F34)
+                          : const Color(0xC7DCE9FD);
                       final fill = contrast
                           ? theme.colorScheme.surfaceContainerHigh
-                          : Color.lerp(
-                              resting,
-                              dark
-                                  ? const Color(0x33FFFFFF)
-                                  : const Color(0x75FFFFFF),
-                              lift)!;
+                          : resting.withValues(
+                              alpha: lerpDouble(
+                                  resting.a, dark ? 0.08 : 0.14, lift));
                       return Stack(
                         clipBehavior: Clip.none,
                         children: [
                           PositionedDirectional(
-                            start: NavCapsule._pad +
-                                (slot + 0.5) * cell -
-                                width / 2,
-                            top: (NavCapsule.height - height) / 2 - lift * 4,
+                            start: inset + (slot + 0.5) * cell - width / 2,
+                            top: (barHeight - height) / 2 - lift * 3,
                             width: width,
                             height: height,
                             child: IgnorePointer(
@@ -286,8 +364,8 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
                             ),
                           ),
                           Positioned.fill(
-                            left: NavCapsule._pad,
-                            right: NavCapsule._pad,
+                            left: inset,
+                            right: inset,
                             child: Material(
                               type: MaterialType.transparency,
                               child: Row(children: [
@@ -298,8 +376,8 @@ class _NavCapsuleState extends State<NavCapsule> with TickerProviderStateMixin {
                                     selected: i == widget.index,
                                     emphasis:
                                         (1 - (slot - i).abs()).clamp(0.0, 1.0),
+                                    lift: lift,
                                     onTap: () => _tap(i),
-                                    onPress: () => _press(i),
                                     onCancel: _cancelPress,
                                     tone: widget.tone,
                                     labels: widget.labels,
@@ -336,30 +414,45 @@ class _GlassLens extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(height / 2);
     final overlay = DecoratedBox(
-        decoration: BoxDecoration(
-      borderRadius: radius,
-      color: color,
-      border: lift == 0
-          ? null
-          : Border.all(color: Colors.white.withValues(alpha: 0.58 * lift)),
-      boxShadow: lift == 0
-          ? null
-          : [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14 * lift),
-                offset: Offset(0, lift * 4),
-                blurRadius: lift * 12,
-                spreadRadius: -3,
-              )
-            ],
-    ));
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        color: lift == 0 ? color : null,
+        gradient: lift == 0
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.alphaBlend(
+                      Colors.white.withValues(alpha: 0.20 * lift), color),
+                  color,
+                  Color.alphaBlend(
+                      Colors.white.withValues(alpha: 0.10 * lift), color),
+                ],
+                stops: const [0, 0.42, 1],
+              ),
+        border: lift == 0
+            ? null
+            : Border.all(color: Colors.white.withValues(alpha: 0.34 * lift)),
+        boxShadow: lift == 0
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16 * lift),
+                  offset: Offset(0, lift * 3),
+                  blurRadius: lift * 8,
+                  spreadRadius: -2,
+                )
+              ],
+      ),
+    );
     if (lift == 0) return overlay;
     return AdaptiveGlass(
       shape: LiquidRoundedRectangle(borderRadius: height / 2),
       settings: LiquidGlassSettings.ios27Indicator.copyWith(
-        thickness: lerpDouble(9, 21, lift),
-        rimLight: 0.75 * lift,
-        rimShade: 0.52 * lift,
+        thickness: lerpDouble(6, 19, lift),
+        rimLight: 0.92 * lift,
+        rimShade: 0.56 * lift,
       ),
       allowElevation: false,
       isInteractive: true,
@@ -374,8 +467,8 @@ class _GlassNavCell extends StatelessWidget {
       {required this.item,
       required this.selected,
       required this.emphasis,
+      required this.lift,
       required this.onTap,
-      required this.onPress,
       required this.onCancel,
       required this.tone,
       required this.labels});
@@ -383,20 +476,21 @@ class _GlassNavCell extends StatelessWidget {
   final NavItem item;
   final bool selected;
   final double emphasis;
+  final double lift;
   final VoidCallback onTap;
-  final VoidCallback onPress;
   final VoidCallback onCancel;
   final PageTone tone;
   final bool labels;
 
   @override
   Widget build(BuildContext context) {
-    final fg = Color.lerp(tone.muted, tone.accent, emphasis)!;
+    final fg = Color.lerp(tone.onField, tone.accent, emphasis)!;
+    final lensScale = 1 + 0.14 * lift * emphasis;
     final style = Theme.of(context).textTheme.labelSmall?.copyWith(
           color: fg,
           fontSize: 11,
           height: 1.1,
-          letterSpacing: 0,
+          letterSpacing: 0.08,
           fontWeight: FontWeight.w600,
         );
     return Semantics(
@@ -404,28 +498,46 @@ class _GlassNavCell extends StatelessWidget {
       selected: selected,
       button: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(28),
+        customBorder: const StadiumBorder(),
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
-        onTapDown: (_) => onPress(),
         onTapCancel: onCancel,
         onTap: onTap,
         child: ExcludeSemantics(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(emphasis >= 0.5 ? item.activeIcon : item.icon,
-                  size: labels ? 23 : 25, color: fg),
-              if (labels) ...[
-                const SizedBox(height: 3),
-                Text(item.label,
-                    style: style,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textScaler: MediaQuery.textScalerOf(context)
-                        .clamp(maxScaleFactor: 1.5)),
+          child: Transform.scale(
+            scale: lensScale,
+            transformHitTests: false,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox.square(
+                  dimension: labels ? 25 : 27,
+                  child: Stack(
+                    children: [
+                      if (emphasis < 1)
+                        Opacity(
+                            opacity: 1 - emphasis,
+                            child: Icon(item.icon,
+                                size: labels ? 25 : 27, color: fg)),
+                      if (emphasis > 0)
+                        Opacity(
+                            opacity: emphasis,
+                            child: Icon(item.activeIcon,
+                                size: labels ? 25 : 27, color: fg)),
+                    ],
+                  ),
+                ),
+                if (labels) ...[
+                  const SizedBox(height: 2),
+                  Text(item.label,
+                      style: style,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: MediaQuery.textScalerOf(context)
+                          .clamp(maxScaleFactor: 2)),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

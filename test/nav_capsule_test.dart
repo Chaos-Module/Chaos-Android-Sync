@@ -56,7 +56,7 @@ void main() {
     await _show(tester, changes);
     final dock = tester.getRect(find.byType(NavCapsule));
     final initial = tester.getRect(_lens);
-    expect(dock.width, lessThan(335));
+    expect(dock.width, inInclusiveRange(344.0, 360.0));
     expect(find.byType(AdaptiveGlass), findsOneWidget);
 
     final touch = await tester.startGesture(initial.center);
@@ -67,8 +67,10 @@ void main() {
     expect(find.byType(AdaptiveGlass), findsNWidgets(2));
     expect(changes, isEmpty);
 
-    final slot = (dock.width - 10) / _items.length;
+    final slot =
+        tester.getCenter(find.bySemanticsLabel('商店')).dx - initial.center.dx;
     await touch.moveBy(Offset(slot * 2, 0));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
     expect(
         tester.getCenter(_lens).dx, closeTo(initial.center.dx + slot * 2, 2));
@@ -106,6 +108,7 @@ void main() {
     final initial = tester.getCenter(_lens);
     final touch = await tester.startGesture(initial);
     await touch.moveBy(const Offset(146, 0));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
     expect(tester.getCenter(_lens).dx, greaterThan(initial.dx + 100));
     await touch.cancel();

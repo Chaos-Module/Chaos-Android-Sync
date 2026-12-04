@@ -224,6 +224,54 @@ class _FilesScreenState extends State<FilesScreen> {
     final access = _session.access;
     final bool canWrite = access?.allows(CcPerm.write) ?? false;
     final bool canDelete = access?.allows(CcPerm.deleteRename) ?? false;
+    final commandBar = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(AppIcons.folder, size: 18, color: apple ? tone.accent : tone.muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Tooltip(
+                message: _path,
+                child: Text(
+                  _path,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: tone.muted),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (apple) const Divider(height: 1),
+        Wrap(
+          spacing: 4,
+          runSpacing: 2,
+          children: [
+            AppButton(
+              style: AppButtonStyle.plain,
+              onPressed: _busy || _path == '/' ? null : () => _open(_parent(_path)),
+              icon: const Icon(Icons.arrow_upward_rounded, size: 17),
+              label: const Text('上一级'),
+            ),
+            AppButton(
+              style: AppButtonStyle.plain,
+              onPressed: _busy ? null : _refresh,
+              icon: const Icon(AppIcons.refresh, size: 17),
+              label: const Text('刷新'),
+            ),
+            AppButton(
+              style: AppButtonStyle.plain,
+              onPressed: _busy ? null : _downloadFolder,
+              icon: const Icon(AppIcons.download, size: 17),
+              label: const Text('下载此目录'),
+            ),
+          ],
+        ),
+        if (_busy) LinearProgressIndicator(value: _progress),
+      ],
+    );
     return MakerScaffold(
       navReserve: false,
       title: '文件',
@@ -242,45 +290,9 @@ class _FilesScreenState extends State<FilesScreen> {
         ),
       ],
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Icon(AppIcons.folder, size: 17, color: tone.muted),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                _path,
-                style: theme.textTheme.bodySmall?.copyWith(color: tone.muted),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: <Widget>[
-            AppButton(style: AppButtonStyle.plain,
-              onPressed: _busy || _path == '/' ? null : () => _open(_parent(_path)),
-              icon: const Icon(Icons.arrow_upward_rounded, size: 17),
-              label: const Text('上一级'),
-            ),
-            AppButton(style: AppButtonStyle.plain,
-              onPressed: _busy ? null : _refresh,
-              icon: const Icon(AppIcons.refresh, size: 17),
-              label: const Text('刷新'),
-            ),
-            AppButton(style: AppButtonStyle.plain,
-              onPressed: _busy ? null : _downloadFolder,
-              icon: const Icon(AppIcons.download, size: 17),
-              label: const Text('下载此目录'),
-            ),
-          ],
-        ),
-        if (_busy) ...<Widget>[
-          const SizedBox(height: 6),
-          LinearProgressIndicator(value: _progress),
-        ],
+        apple
+            ? PaperCard(padding: const EdgeInsets.fromLTRB(14, 10, 14, 4), child: commandBar)
+            : commandBar,
         if (_note case final note?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -428,9 +440,9 @@ class _FileRow extends StatelessWidget {
 
   Future<void> _showActions(BuildContext context) async {
     final choice = await showAppActionSheet(context, title: entry.name, items: [
-      if (onDownload != null) const AppActionSheetItem('download', '下载'),
-      if (onRename != null) const AppActionSheetItem('rename', '重命名'),
-      if (onDelete != null) const AppActionSheetItem('delete', '删除', destructive: true),
+      if (onDownload != null) const AppActionSheetItem('download', '下载', icon: AppIcons.download),
+      if (onRename != null) const AppActionSheetItem('rename', '重命名', icon: Icons.edit_outlined),
+      if (onDelete != null) const AppActionSheetItem('delete', '删除', icon: Icons.delete_outline_rounded, destructive: true),
     ]);
     if (!context.mounted) return;
     _applyAction(choice);

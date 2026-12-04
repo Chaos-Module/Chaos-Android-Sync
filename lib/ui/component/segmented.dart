@@ -65,7 +65,22 @@ class Segmented<T extends Object> extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: ShapeDecoration(
                           color: thumb,
-                          shape: const StadiumBorder(),
+                          shape: StadiumBorder(
+                            side: BorderSide(
+                              color: Colors.white.withValues(
+                                  alpha: theme.brightness == Brightness.dark
+                                      ? 0.14
+                                      : 0.94),
+                              width: 0.7,
+                            ),
+                          ),
+                          shadows: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.10),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -87,15 +102,22 @@ class Segmented<T extends Object> extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 7, vertical: 8),
                               child: Center(
-                                child: Text(
-                                  item.value,
-                                  textAlign: TextAlign.center,
+                                child: AnimatedDefaultTextStyle(
+                                  duration: motion
+                                      ? const Duration(milliseconds: 190)
+                                      : Duration.zero,
+                                  curve: Curves.easeOut,
                                   style: theme.textTheme.labelLarge?.copyWith(
-                                    color: tone.onField,
-                                    fontWeight: item.key == value
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                  ),
+                                        color: item.key == value
+                                            ? tone.onField
+                                            : tone.muted,
+                                        fontWeight: item.key == value
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ) ??
+                                      const TextStyle(),
+                                  child: Text(item.value,
+                                      textAlign: TextAlign.center),
                                 ),
                               ),
                             ),

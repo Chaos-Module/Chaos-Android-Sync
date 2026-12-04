@@ -96,17 +96,17 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   onChanged: prefs.setNavGlass,
                   title: '液态玻璃底栏',
                 ),
-                if (prefs.navGlass) ...<Widget>[
+                if (prefs.navGlass || prefs.style == ThemeStyle.apple) ...<Widget>[
                   const SizedBox(height: 6),
                   _GlassSlider(
                     label: '玻璃不透明度',
-                    hint: '调高后，底栏文字更容易看清',
+                    hint: '调高后，玻璃控件和弹层的文字更容易看清',
                     value: prefs.glassTint,
                     onChanged: prefs.setGlassTint,
                   ),
                   _GlassSlider(
                     label: '模糊强度',
-                    hint: '调整底栏后方内容的模糊程度',
+                    hint: '调整玻璃表面后方内容的模糊程度',
                     value: prefs.glassBlur,
                     onChanged: prefs.setGlassBlur,
                   ),

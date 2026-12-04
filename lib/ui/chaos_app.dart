@@ -62,6 +62,7 @@ class ChaosApp extends StatefulWidget {
 
 class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin {
   Dest _dest = Dest.home;
+  Dest _previous = Dest.home;
   final _visited = {Dest.home};
   int _dir = 1;
   late final AnimationController _switch = AnimationController(
@@ -87,14 +88,58 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
 
   void _go(Dest next) {
     if (next == _dest) return;
+    final apple = ApplePalette.isActive(context);
+    final motion = animationsEnabled(context);
     setState(() {
       _dir = next.index < _dest.index ? -1 : 1;
+      _previous = _dest;
       _dest = next;
       _visited.add(next);
     });
-    if (animationsEnabled(context) && !ApplePalette.isActive(context)) {
+    if (motion) {
+      _switch.duration = Duration(milliseconds: apple ? 250 : 420);
       _switch.forward(from: 0);
+    } else {
+      _switch.value = 1;
     }
+  }
+
+  Widget _appleStage(bool motion) {
+    final textDirection = Directionality.of(context);
+    final direction = textDirection == TextDirection.ltr ? _dir : -_dir;
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.hardEdge,
+      children: [
+        for (final destination in [..._visited.where((item) => item != _dest), _dest])
+          AnimatedBuilder(
+            key: ValueKey(destination),
+            animation: _switch,
+            child: TickerMode(enabled: destination == _dest, child: _page(destination)),
+            builder: (context, child) {
+              final current = destination == _dest;
+              final outgoing = motion && destination == _previous && _switch.value < 1;
+              final t = motion ? Curves.easeOutCubic.transform(_switch.value) : 1.0;
+              final alpha = current ? (0.12 + 0.88 * t) : (1 - t);
+              final dx = current ? direction * 18 * (1 - t) : -direction * 9 * t;
+              return Offstage(
+                offstage: !current && !outgoing,
+                child: ExcludeSemantics(
+                  excluding: !current,
+                  child: IgnorePointer(
+                    ignoring: !current,
+                    child: Opacity(
+                      key: ValueKey('tab-transition-${destination.name}'),
+                      opacity: alpha,
+                      child: Transform.translate(offset: Offset(dx, 0), child: child),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
   }
 
   /// 页面本体 + 切页动效。窄屏铺满窗口, 宽屏铺满右侧内容区。
@@ -135,19 +180,7 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
     final bool navLabels = prefs.navLabels;
     final bool rail = Layout.isRail(context);
 
-    // Top-level destinations keep their position and state in Apple style.
-    final Widget page = apple
-        ? IndexedStack(
-            index: _dest.index,
-            children: [
-              for (final destination in Dest.values)
-                TickerMode(
-                  enabled: destination == _dest,
-                  child: _visited.contains(destination) ? _page(destination) : const SizedBox.shrink(),
-                ),
-            ],
-          )
-        : _page(_dest);
+    final Widget page = apple ? _appleStage(motion) : _page(_dest);
     final stage = _stage(page, motion && !apple);
     final useRefraction = prefs.navGlass;
 
@@ -199,9 +232,11 @@ class _ChaosAppState extends State<ChaosApp> with SingleTickerProviderStateMixin
                   children: <Widget>[
                     Positioned.fill(child: stage),
                     Positioned(
-                      left: Layout.gutter,
-                      right: Layout.gutter,
-                      bottom: (useRefraction ? 8 : 12) + MediaQuery.viewPaddingOf(context).bottom,
+                      left: useRefraction ? NavCapsule.edge : Layout.gutter,
+                      right: useRefraction ? NavCapsule.edge : Layout.gutter,
+                      bottom: useRefraction
+                          ? NavCapsule.bottomInset(context)
+                          : 12 + MediaQuery.viewPaddingOf(context).bottom,
                       // 宽屏上限宽: 五格胶囊拉满 1200dp 会变成一条扁带,
                       // 拇指也够不到中间那两格。
                       child: Center(

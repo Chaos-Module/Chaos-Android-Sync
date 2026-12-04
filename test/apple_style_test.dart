@@ -175,7 +175,13 @@ void main() {
     final offset = homeList.position.pixels;
     expect(offset, greaterThan(40));
     await tester.tap(_appTab('设置'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 72));
+    final transition = find.byKey(const ValueKey('tab-transition-settings'));
+    expect(
+        tester.widget<Opacity>(transition).opacity, inExclusiveRange(0.12, 1));
     await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(transition).opacity, 1);
     await tester.tap(_appTab('首页'));
     await tester.pumpAndSettle();
     expect(homeList.position.pixels, closeTo(offset, 1));
@@ -187,6 +193,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     final back = find.byTooltip('返回');
+    expect(tester.getTopLeft(back).dx, 20);
     expect(
         ModalRoute.of(tester.element(back)), isA<CupertinoPageRoute<void>>());
     expect(find.byType(SliverAppBar), findsOneWidget);
