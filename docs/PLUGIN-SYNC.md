@@ -35,10 +35,12 @@ flutter test test/plugin_install_sheet_test.dart test/official_plugins_test.dart
 
 ## 重写版 Core 实验投递
 
-`ChaosSession.coreModuleDelivery` 为已连接的会话提供实验客户端。`CoreModuleCatalog.fromBuildReport` 读取重写版 Core 的 `p2_probe` 清单。调用 `enable` 时传入清单中的模块条目和同次构建生成的文件。客户端先检查长度和 SHA-256，再查询手环状态并通过文件引擎传输，进度沿用文件传输回调。调用 `disable` 等待手环确认停用并清理部署文件，之后的启用会重新发送完整文件。
+设备页的「安装插件」卡片提供「Core 模块」。连接小米手环 10 Pro，并在手环授权读取、写入和重命名后打开。抽屉默认占屏幕 60%，可拖动上方横条。客户端匹配手环公布的目标固件和模块摘要，读取状态后允许多选启用或停用。启用显示上传进度和手环校验结果。停用成功显示部署文件已清理，清理失败可以重试。再次启用会重新发送完整文件。模块有预览或摘要时可展开「模块诊断」。
 
-请求先写临时文件再重命名发布，按 token 校对结果。过期结果会被忽略。运行中只允许一条 Core 请求，连接读写错误和超时由调用界面处理。当前客户端通过 CCN1 回环测试，后续接入插件管理界面并在实机验证。
+APK 首批内置文件管理实验模块，提供 `/data` 目录预览。更新内置包时，在 Core 仓库构建 `--p2-probe`，然后在同步器运行 `python tool/bundle_core_modules.py ../Chaos-Module-Core`。脚本校验报告与 `.ko` 的长度和 SHA-256，复制对应的 Apache-2.0 许可。应使用同一次生成的 Core 实验安装包与同步器资产。Hello World 供 Cube 开发测试。
+
+请求先写临时文件，再重命名发布。客户端按 token 确认结果，断连后停止剩余队列。当前包和交互已通过 ARM 模拟、CCN1 回环和 Flutter 小部件测试。实际蓝牙投递、休眠后的恢复和手环界面仍待实机检查。
 
 ```sh
-flutter test test/core_module_delivery_test.dart test/plugin_sync_test.dart
+flutter test test/core_module_sheet_test.dart test/core_module_delivery_test.dart test/plugin_install_sheet_test.dart test/plugin_sync_test.dart
 ```

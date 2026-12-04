@@ -22,6 +22,8 @@ import '../../chaos/beauty_sync.dart';
 import '../../chaos/plugin_sync.dart';
 import '../../pack/chaos_plugin_pack.dart';
 import '../../pack/official_plugins.dart';
+import '../../pack/official_core_modules.dart';
+import '../component/core_module_sheet.dart';
 import '../component/plugin_grant_dialog.dart';
 import 'files_screen.dart';
 import 'nsh_screen.dart';
@@ -685,6 +687,10 @@ class _DeviceScreenState extends State<DeviceScreen> {
                     child: const Text('管理原生插件'),
                   ),
                   TextButton(
+                    onPressed: _busy ? null : _manageCoreModules,
+                    child: const Text('Core 模块'),
+                  ),
+                  TextButton(
                     onPressed: _busy || _session.access?.allows(CcPerm.read) != true
                         ? null
                         : _showPluginDiagnostics,
@@ -698,6 +704,55 @@ class _DeviceScreenState extends State<DeviceScreen> {
       ),
     );
   }
+
+  Future<void> _manageCoreModules() => _guard((current) async {
+    final delivery = _session.coreModuleDelivery;
+    if (delivery == null) return;
+    if (_session.access?.allows(CcPerm.read | CcPerm.write | CcPerm.deleteRename) != true) {
+      setState(() {
+        _notes[_DeviceAction.plugin] = const ActionFeedback.info(
+          '请先在手环授权文件读取、写入及重命名，再管理 Core 模块。',
+        );
+      });
+      return;
+    }
+    bool connected() => current() && identical(delivery, _session.coreModuleDelivery);
+    _setProgress(_DeviceAction.plugin, '正在检查 Core 模块');
+    final catalog = await OfficialCoreModules.load();
+    if (!connected()) return;
+    final compatibleIds = await delivery.matchingModules(catalog);
+    if (!mounted || !connected()) return;
+    setState(() => _progress.remove(_DeviceAction.plugin));
+    final summary = await showModalBottomSheet<ActionFeedback>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      isDismissible: false,
+      enableDrag: false,
+      showDragHandle: false,
+      builder: (_) => CoreModuleSheet(
+        modules: catalog.modules.values.toList(growable: false),
+        compatibleIds: compatibleIds,
+        canContinue: connected,
+        status: delivery.status,
+        change: (module, enable, progress) async {
+          if (!enable) return delivery.disable(module);
+          final bytes = await OfficialCoreModules.readImage(module);
+          if (!connected()) throw StateError('连接已断开。');
+          return delivery.enable(module, bytes, onProgress: (done, total) {
+              if (done == total) {
+                progress((label: '等待手环校验并启用', fraction: null));
+              } else if (_bytesProgress(done, total) case final transfer?) {
+                progress(transfer);
+              }
+          });
+        },
+      ),
+    );
+    if (summary != null && connected()) {
+      setState(() => _notes[_DeviceAction.plugin] = summary);
+    }
+  }, action: _DeviceAction.plugin);
 
   Future<void> _browseOfficialPlugins() => _guard((current) async {
     final plugins = await OfficialPlugins.load();

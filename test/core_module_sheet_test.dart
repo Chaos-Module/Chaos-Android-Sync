@@ -1,0 +1,146 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:chaos_bandpack/chaos/core_module_delivery.dart';
+import 'package:chaos_bandpack/ui/component/feedback_banner.dart';
+import 'package:chaos_bandpack/ui/component/core_module_sheet.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final modules = CoreModuleCatalog.fromBuildReport(jsonEncode({
+  'target_id': 'p67-3.101.043',
+  'p2_probe': {
+    'protocol': 1,
+    'ap_sha256': 'a' * 64,
+    'catalog': '/data/chaos/p2.catalog',
+    'request': '/data/chaos/p2.request',
+    'result': '/data/chaos/p2.result',
+    'modules': [
+      for (final id in ['file_management', 'another_module'])
+        {
+          'id': id,
+          'artifact': 'p2-$id.ko',
+          'inbox': '/data/chaos/p2-$id.ko.incoming',
+          'size_bytes': 100,
+          'sha256': 'b' * 64,
+          'sdk_abi': 2,
+        },
+    ],
+  },
+})).modules.values.toList();
+
+Future<void> open(WidgetTester tester, CoreModuleSheet sheet) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(400, 800);
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: TextButton(
+          onPressed: () => showModalBottomSheet<ActionFeedback>(
+            context: context,
+            isScrollControlled: true,
+            enableDrag: false,
+            builder: (_) => sheet,
+          ),
+          child: const Text('打开'),
+        ),
+      ),
+    ),
+  ));
+  await tester.tap(find.text('打开'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('高度默认 60%，启用显示进度，停用重试后确认清理', (tester) async {
+    final install = Completer<CoreModuleReply>();
+    var attempts = 0;
+    await open(
+        tester,
+        CoreModuleSheet(
+          modules: modules,
+          compatibleIds: {'file_management'},
+          canContinue: () => true,
+          status: (_) async =>
+              const CoreModuleReply(CoreModuleState.disabled, ''),
+          change: (_, enable, progress) async {
+            if (enable) {
+              progress((label: '正在传输', fraction: 0.5));
+              return install.future;
+            }
+            final state = attempts++ == 0
+                ? CoreModuleState.cleanupPending
+                : CoreModuleState.disabled;
+            return CoreModuleReply(state, '');
+          },
+        ));
+
+    final file = find.byKey(const ValueKey('file_management'));
+    final unavailable = find.byKey(const ValueKey('another_module'));
+    expect(tester.getSize(find.byType(CoreModuleSheet)).height, 480);
+    expect(tester.widget<CheckboxListTile>(unavailable).onChanged, isNull);
+
+    await tester.tap(file);
+    await tester.pump();
+    await tester.tap(find.text('启用 1 项'));
+    await tester.pump();
+    final bar = find.byType(LinearProgressIndicator);
+    expect(tester.widget<LinearProgressIndicator>(bar).value, 0.5);
+    await tester.drag(find.bySemanticsLabel('调整抽屉高度'), const Offset(0, -120));
+    await tester.pump();
+    expect(
+        tester.getSize(find.byType(CoreModuleSheet)).height, greaterThan(500));
+    expect(tester.widget<LinearProgressIndicator>(bar).value, 0.5);
+
+    install.complete(
+        const CoreModuleReply(CoreModuleState.active, '/data\nnotes.txt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('模块诊断'));
+    await tester.pumpAndSettle();
+    expect(find.text('/data\nnotes.txt'), findsOneWidget);
+    expect(find.text('已启用。'), findsOneWidget);
+
+    await tester.tap(file);
+    await tester.pump();
+    await tester.tap(find.text('停用 1 项'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('仍有文件占用存储'), findsOneWidget);
+    expect(find.text('模块诊断'), findsNothing);
+    await tester.tap(find.text('停用 1 项'));
+    await tester.pumpAndSettle();
+    expect(find.text('已停用，部署文件已清理。'), findsOneWidget);
+    expect(attempts, 2);
+  });
+
+  testWidgets('连接切换后中止批量队列', (tester) async {
+    final first = Completer<CoreModuleReply>();
+    var connected = true;
+    final attempts = <String>[];
+    await open(
+        tester,
+        CoreModuleSheet(
+          modules: modules,
+          compatibleIds: modules.map((module) => module.id).toSet(),
+          canContinue: () => connected,
+          status: (_) async =>
+              const CoreModuleReply(CoreModuleState.disabled, ''),
+          change: (module, _, progress) {
+            attempts.add(module.id);
+            progress((label: '正在传输', fraction: 0.5));
+            return first.future;
+          },
+        ));
+
+    await tester.tap(find.byKey(const ValueKey('file_management')));
+    await tester.tap(find.byKey(const ValueKey('another_module')));
+    await tester.pump();
+    await tester.tap(find.text('启用 2 项'));
+    await tester.pump();
+    connected = false;
+    first.complete(const CoreModuleReply(CoreModuleState.active, ''));
+    await tester.pumpAndSettle();
+    expect(attempts, ['file_management']);
+    expect(find.textContaining('连接已断开'), findsOneWidget);
+  });
+}

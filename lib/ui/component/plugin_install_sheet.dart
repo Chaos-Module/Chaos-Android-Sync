@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../chaos/plugin_sync.dart';
@@ -8,6 +6,7 @@ import '../../pack/official_plugins.dart';
 import '../../protocol/cc_client.dart';
 import '../../protocol/ops.dart';
 import 'feedback_banner.dart';
+import 'resizable_plugin_drawer.dart';
 
 typedef PluginInstallProgress = ({String label, double? fraction});
 typedef PluginInstallChoice = ({
@@ -45,8 +44,6 @@ class PluginInstallSheet extends StatefulWidget {
 }
 
 class _PluginInstallSheetState extends State<PluginInstallSheet> {
-  static const _initialHeightFraction = 0.6;
-
   final _selected = <PluginPack>{};
   final _results = <PluginPack, ActionFeedback>{};
   List<PluginPack>? _queue;
@@ -55,7 +52,6 @@ class _PluginInstallSheetState extends State<PluginInstallSheet> {
   bool _running = false;
   bool _stopRequested = false;
   ActionFeedback? _summary;
-  double _heightFraction = _initialHeightFraction;
 
   @override
   void initState() {
@@ -131,73 +127,10 @@ class _PluginInstallSheetState extends State<PluginInstallSheet> {
   void _close() => Navigator.of(context).pop(_summary);
 
   @override
-  Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final handleColor = Theme.of(context).colorScheme.onSurfaceVariant;
-    return PopScope<ActionFeedback>(
-      canPop: !_running,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final maxHeight = math.min(screenHeight, constraints.maxHeight);
-          if (maxHeight == 0) return const SizedBox.shrink();
-          final minHeight = math.min(
-            maxHeight,
-            math.max(screenHeight * 0.4, math.min(232.0, screenHeight * 0.55)),
-          );
-          final height =
-              (_heightFraction * screenHeight).clamp(minHeight, maxHeight);
-          final step = screenHeight * 0.1;
-
-          String heightLabel(double pixels) =>
-              '${(pixels / screenHeight * 100).round()}%';
-
-          void resize(double delta) {
-            // Use the current fraction so multiple drag events in one frame add up.
-            final current =
-                (_heightFraction * screenHeight).clamp(minHeight, maxHeight);
-            final next = (current + delta).clamp(minHeight, maxHeight);
-            if (next == current) return;
-            setState(() => _heightFraction = next / screenHeight);
-          }
-
-          return SizedBox(
-            height: height,
-            child: _contents(
-              context,
-              Semantics(
-                container: true,
-                label: '调整抽屉高度',
-                value: heightLabel(height),
-                increasedValue: heightLabel(math.min(height + step, maxHeight)),
-                decreasedValue: heightLabel(math.max(height - step, minHeight)),
-                onIncrease: height < maxHeight ? () => resize(step) : null,
-                onDecrease: height > minHeight ? () => resize(-step) : null,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  onVerticalDragUpdate: (details) => resize(-details.delta.dy),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 32,
-                    child: Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: handleColor.withAlpha(130),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ResizablePluginDrawer(
+        canClose: !_running,
+        builder: _contents,
+      );
 
   Widget _contents(BuildContext context, Widget handle) {
     final theme = Theme.of(context);
