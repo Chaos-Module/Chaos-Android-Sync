@@ -101,6 +101,8 @@ void main() {
     await tester.pumpAndSettle();
     final masthead = find.byKey(const ValueKey('arcade-home-masthead'));
     expect(masthead, findsOneWidget);
+    expect(find.text('连接手环'), findsOneWidget);
+    expect(find.text('未连接'), findsOneWidget);
     expect(ArcadePalette.isActive(tester.element(masthead)), isTrue);
     prefs.setAppearance(Appearance.dark);
     await tester.pumpAndSettle();

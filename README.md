@@ -25,7 +25,7 @@
 
 新安装默认使用「简洁」。旧版主题会迁入简洁风格，纸片偏好会保留。简洁风格使用暖白底色、实色分组与黑白主按钮，字体和图标制作以两种点色区分。三种风格共用实色导航栏。手机默认使用悬浮底栏，可在「设置」切换为固定底栏。宽屏（≥900 逻辑像素）使用可折叠的左侧导航。
 
-「街机」使用米白面板、墨色框体和橙绿信号色，控件采用切角与实色选中块。视觉构思参考《绝区零》创作谈对城市标识、平面设计和短转场的说明，以及用户提供的复古电子设备界面参考图。主题支持浅色、深色和跟随系统。[HoYoLAB 创作谈](https://www.hoyolab.com/article/27972591)
+「街机」把首页做成带厚机壳的同步控制台。内嵌屏幕显示实时连接状态，橙色实体键打开设备页。制作、设置和弹层沿用实体面板和深色内槽。视觉构思参考《绝区零》创作谈对城市标识、平面设计和短转场的说明，以及用户提供的复古电子设备界面参考图。主题支持浅色、深色和跟随系统。[HoYoLAB 创作谈](https://www.hoyolab.com/article/27972591)
 
 「导航显示文字」随底栏高度平滑切换。四个主页面保留滚动位置。切页有短距离滑动和淡入，制作入口有按压反馈，模块抽屉默认占屏幕高度的 60%，可以拖动顶部横条。简洁风格下松手后会吸附至相邻高度。Android 的减少动画设置会关闭这些位移效果。兼容性、权限、进度和诊断信息仍可在对应操作中查看。
 
@@ -124,3 +124,20 @@ flutter test     # 依赖 dart:ui 的: 工程动作、UI 冒烟
 
 金标准在 `test/fixtures/`, 来自 Kotlin 版 `app/src/test/resources/gif/`。
 打包层的对拍是逐字节的: 同一份输入, Dart 出的容器必须和 PC 脚本/Kotlin 版完全相同。
+
+
+### 街机主题素材
+
+首页屏幕中的维修台场景由内置 imagegen 生成，随应用分发。源文件为 `assets/arcade/repair-workbench.webp`。
+
+<details>
+<summary>生成提示词</summary>
+
+```text
+Use case: stylized-concept
+Asset type: landscape artwork for the recessed display of an original Android smartwatch synchronization console.
+Primary request: an original late-1990s electronics repair workbench at twilight, viewed from close to the tabletop, with a small unbranded portable test monitor glowing muted mint and a simple rectangular black fitness band on an amber work mat. Stacked analog meters and coiled test leads are softly out of focus. A warm task lamp pools over ivory and charcoal plastics.
+Style and composition: grounded editorial industrial photography with restrained painted warmth and fine grain, panoramic 3:2 landscape. The useful focus is at center-right. Leave the left third and lower-left fairly dark and uncluttered for live interface text. Keep the main items in the central band so a 2:1 crop remains useful. Palette of warm amber, faded ivory, graphite and muted phosphor mint. No text, logos, people, characters, game elements, watermarks, outer CRT border or UI.
+```
+
+</details>

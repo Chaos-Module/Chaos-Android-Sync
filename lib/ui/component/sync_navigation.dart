@@ -31,6 +31,7 @@ class SyncNavigation extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final width = MediaQuery.sizeOf(context).width;
     final arcade = ArcadePalette.isActive(context);
+    final surface = arcade ? ArcadePalette.cabinet : colors.surfaceContainer;
     final duration = animationsEnabled(context)
         ? const Duration(milliseconds: 320)
         : Duration.zero;
@@ -40,8 +41,8 @@ class SyncNavigation extends StatelessWidget {
       curve: Curves.easeInOutCubic,
       builder: (context, lift, child) {
         final edge = BorderSide(
-          color: arcade ? colors.outline : colors.outlineVariant,
-          width: (arcade ? 1.2 : 0.7) * lift,
+          color: arcade ? ArcadePalette.ivory : colors.outlineVariant,
+          width: (arcade ? 2.4 : 0.7) * lift,
           style: lift == 0 ? BorderStyle.none : BorderStyle.solid,
         );
         final OutlinedBorder shell = arcade
@@ -59,7 +60,7 @@ class SyncNavigation extends StatelessWidget {
                 side: edge,
               );
         return ColoredBox(
-          color: Color.lerp(colors.surfaceContainer, colors.surface, lift)!,
+          color: Color.lerp(surface, colors.surface, lift)!,
           child: SafeArea(
             top: false,
             child: Padding(
@@ -90,7 +91,7 @@ class SyncNavigation extends StatelessWidget {
                     ),
                     child: Material(
                       key: const ValueKey('sync-navigation-surface'),
-                      color: colors.surfaceContainer,
+                      color: surface,
                       clipBehavior: Clip.antiAlias,
                       shape: shell,
                       child: child,
@@ -149,6 +150,9 @@ class _NavTab extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final arcade = ArcadePalette.isActive(context);
+    final idle = arcade ? ArcadePalette.ivory : colors.onSurfaceVariant;
+    final activeLabel = arcade ? ArcadePalette.orange : colors.onSurface;
+    final surface = arcade ? ArcadePalette.cabinet : colors.surfaceContainer;
     final keyShape = arcade
         ? ArcadePalette.keyShape
         : RoundedRectangleBorder(borderRadius: BorderRadius.circular(13));
@@ -175,8 +179,7 @@ class _NavTab extends StatelessWidget {
                     width: selected ? 52 : 42,
                     height: 33,
                     decoration: ShapeDecoration(
-                      color:
-                          selected ? colors.primary : colors.surfaceContainer,
+                      color: selected ? colors.primary : surface,
                       shape: keyShape,
                     ),
                     child: TweenAnimationBuilder<double>(
@@ -190,8 +193,7 @@ class _NavTab extends StatelessWidget {
                                 : 0),
                         child: AppIcon(
                           selected ? item.activeIcon : item.icon,
-                          color: Color.lerp(colors.onSurfaceVariant,
-                              colors.onPrimary, selection),
+                          color: Color.lerp(idle, colors.onPrimary, selection),
                           size: 22,
                         ),
                       ),
@@ -212,9 +214,7 @@ class _NavTab extends StatelessWidget {
                                 item.label,
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: selected
-                                      ? colors.onSurface
-                                      : colors.onSurfaceVariant,
+                                  color: selected ? activeLabel : idle,
                                   fontWeight: selected
                                       ? FontWeight.w700
                                       : FontWeight.w500,

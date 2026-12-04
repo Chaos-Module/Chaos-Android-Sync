@@ -18,6 +18,7 @@ import '../component/app_controls.dart';
 import '../component/feedback_banner.dart';
 import '../component/link_pulse.dart';
 import '../component/maker_route.dart';
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import '../../project/project_store.dart';
@@ -820,13 +821,14 @@ class _StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final motion = animationsEnabled(context);
     final studio = StudioPalette.isActive(context);
+    final arcade = ArcadePalette.isActive(context);
     return AnimatedContainer(
       duration: motion && !studio ? const Duration(milliseconds: 240) : Duration.zero,
       curve: Curves.easeOut,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        color: arcade ? ArcadePalette.cabinet : color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(arcade ? 4 : 999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -842,7 +844,10 @@ class _StatusBadge extends StatelessWidget {
             child: Text(
               label,
               key: ValueKey<String>(label),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: arcade ? ArcadePalette.ivory : color,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

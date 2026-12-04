@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../chaos/core_module_delivery.dart';
 import '../../protocol/cc_client.dart';
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
@@ -142,7 +143,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     final confirmed = await showAppConfirmation(
       context: context,
       title: '移除「${module.name}」',
-      message: matchesWatch ? '确认手环部署文件已清理，再移除手机保存的模块包。' : '移除手机保存的模块包。以后可重新导入。',
+      message:
+          matchesWatch ? '确认手环部署文件已清理，再移除手机保存的模块包。' : '移除手机保存的模块包。以后可重新导入。',
       action: '移除',
       destructive: true,
     );
@@ -331,7 +333,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(studio ? 14 : 20, 0, studio ? 14 : 20, 14),
+              padding: EdgeInsets.fromLTRB(
+                  studio ? 14 : 20, 0, studio ? 14 : 20, 14),
               child: Column(
                 children: [
                   Row(
@@ -355,7 +358,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                                 widget.watchIds.isEmpty
                             ? null
                             : () => _refresh(widget.watchIds.toList()),
-                        icon: AppIcon(studio ? AppIcons.refresh : Icons.refresh),
+                        icon:
+                            AppIcon(studio ? AppIcons.refresh : Icons.refresh),
                       ),
                       AppCloseButton(
                         onPressed: _running || _importing
@@ -442,6 +446,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   Widget _tile(String id, bool available) {
     final theme = Theme.of(context);
     final studio = StudioPalette.isActive(context);
+    final arcade = ArcadePalette.isActive(context);
     final module = _modules[id];
     final approved = widget.watchIds.contains(id);
     final compatible = _compatibleIds.contains(id);
@@ -479,7 +484,11 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
             color: selected
                 ? theme.colorScheme.primary.withValues(alpha: 0.12)
                 : theme.colorScheme.surfaceContainerHigh,
-            shape: StudioPalette.insetShape(StudioPalette.sheetRadius, 14),
+            shape: arcade
+                ? ArcadePalette.keyShape.copyWith(
+                    side: BorderSide(color: theme.colorScheme.outlineVariant),
+                  )
+                : StudioPalette.insetShape(StudioPalette.sheetRadius, 14),
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -487,8 +496,14 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
               subtitle: Text(description),
               minVerticalPadding: 10,
               leading: AppIcon(
-                selected ? AppIcons.selected : AppIcons.unselected,
-                color: selected
+                arcade
+                    ? selected
+                        ? Icons.check_box
+                        : Icons.check_box_outline_blank
+                    : selected
+                        ? AppIcons.selected
+                        : AppIcons.unselected,
+                color: selected && !arcade
                     ? theme.colorScheme.primary
                     : theme.colorScheme.onSurfaceVariant,
               ),

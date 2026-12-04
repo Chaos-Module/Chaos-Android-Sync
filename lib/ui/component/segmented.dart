@@ -67,7 +67,8 @@ class Segmented<T extends Object> extends StatelessWidget {
                     BorderRadius.all(Radius.circular(PaperPalette.shapeXs)),
               );
     return Material(
-      color: studio ? tone.capsule : tone.field,
+      color:
+          arcade ? ArcadePalette.cabinet : (studio ? tone.capsule : tone.field),
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -127,7 +128,9 @@ class Segmented<T extends Object> extends StatelessWidget {
                                           ? (arcade
                                               ? theme.colorScheme.onPrimary
                                               : tone.onField)
-                                          : tone.muted,
+                                          : (arcade
+                                              ? ArcadePalette.ivory
+                                              : tone.muted),
                                       fontWeight: item.key == value
                                           ? FontWeight.w700
                                           : FontWeight.w500,

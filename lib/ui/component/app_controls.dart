@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import '../theme/motion.dart';
 import 'app_icons.dart';
@@ -135,7 +136,9 @@ class AppCloseButton extends StatelessWidget {
               backgroundColor: colors.surfaceContainerHigh,
               foregroundColor: colors.onSurfaceVariant,
               minimumSize: const Size.square(44),
-              shape: const CircleBorder(),
+              shape: ArcadePalette.isActive(context)
+                  ? ArcadePalette.keyShape
+                  : const CircleBorder(),
             )
           : null,
       icon: const AppIcon(AppIcons.close, size: 19),
@@ -247,7 +250,11 @@ class AppAlert extends StatelessWidget {
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
       backgroundColor: Colors.transparent,
-      shape: StudioPalette.sheetShape,
+      shape: ArcadePalette.isActive(context)
+          ? const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(16)),
+            )
+          : StudioPalette.sheetShape,
       clipBehavior: Clip.antiAlias,
       child: SolidSurface(
         shape: StudioPalette.sheetShape,

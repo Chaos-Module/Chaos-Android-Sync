@@ -7,6 +7,7 @@ import '../../project/project_actions.dart';
 import '../../project/project_store.dart';
 import '../chaos_app.dart';
 import '../component/app_icons.dart';
+import '../component/arcade_frame.dart';
 import '../component/feedback_banner.dart';
 import '../component/layout.dart';
 import '../component/maker_route.dart';
@@ -85,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen>
           padding: EdgeInsets.fromLTRB(gutter, 28, gutter, 24),
           children: [
             if (arcade)
-              const _ArcadeMasthead()
+              _ArcadeMasthead(onOpenDevice: () => widget.onOpen(Dest.device))
             else
               Row(
                 children: [
@@ -195,12 +196,14 @@ class _HomeScreenState extends State<HomeScreen>
               const SizedBox(height: 12),
               FeedbackBanner(notice),
             ],
-            const SizedBox(height: 16),
-            _enter(
-              context,
-              2,
-              _DeviceButton(onTap: () => widget.onOpen(Dest.device)),
-            ),
+            if (!arcade) ...[
+              const SizedBox(height: 16),
+              _enter(
+                context,
+                2,
+                _DeviceButton(onTap: () => widget.onOpen(Dest.device)),
+              ),
+            ],
           ],
         ),
       ),
@@ -272,69 +275,187 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
 class _ArcadeMasthead extends StatelessWidget {
-  const _ArcadeMasthead();
+  const _ArcadeMasthead({required this.onOpenDevice});
+
+  final VoidCallback onOpenDevice;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const plate = ArcadePalette.cabinet;
-    return Material(
+    final session = SessionScope.of(context);
+    final status = session.isReady
+        ? session.connected?.name ?? '已连接'
+        : session.isConnecting
+            ? '正在连接'
+            : '未连接';
+    final motion = animationsEnabled(context);
+    final signal = session.isReady ? ArcadePalette.mint : ArcadePalette.orange;
+    return ArcadeFrame(
       key: const ValueKey('arcade-home-masthead'),
-      color: plate,
-      shape: ArcadePalette.panelShape,
-      clipBehavior: Clip.antiAlias,
+      color: ArcadePalette.ivory,
+      rim: 6,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(
-            height: 7,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                    flex: 4, child: ColoredBox(color: ArcadePalette.orange)),
-                Expanded(child: ColoredBox(color: ArcadePalette.mint)),
-              ],
-            ),
-          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 17, 19),
+            padding: const EdgeInsets.fromLTRB(12, 7, 11, 8),
             child: Row(
               children: [
+                Image.asset(
+                  'assets/brand/app_icon.png',
+                  width: 31,
+                  height: 31,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                ),
+                const SizedBox(width: 9),
                 Expanded(
                   child: Semantics(
                     header: true,
                     child: Text(
                       'Chaos 同步器',
-                      style: theme.textTheme.headlineLarge?.copyWith(
-                        color: ArcadePalette.ivory,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        color: ArcadePalette.ink,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                DecoratedBox(
-                  decoration: const ShapeDecoration(
-                    color: ArcadePalette.ivory,
-                    shape: ArcadePalette.panelShape,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(9),
-                    child: Image.asset(
-                      'assets/brand/app_icon.png',
-                      width: 46,
-                      height: 46,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
+                const _VentSlots(),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xFF171612),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF594A38), width: 1.5),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: AspectRatio(
+                    aspectRatio: 1.95,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: motion ? 0.3 : 1.0, end: 1.0),
+                          duration: motion
+                              ? const Duration(milliseconds: 440)
+                              : Duration.zero,
+                          curve: Curves.easeOutCubic,
+                          builder: (context, value, child) => Transform.scale(
+                            scaleY: value,
+                            child: Opacity(opacity: value, child: child),
+                          ),
+                          child: Image.asset(
+                            'assets/arcade/repair-workbench.webp',
+                            fit: BoxFit.cover,
+                            alignment: const Alignment(0, 0.14),
+                            excludeFromSemantics: true,
+                          ),
+                        ),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Color(0xA610100D)],
+                              stops: [0.48, 1],
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.bottomStart,
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF23251F),
+                                border:
+                                    Border.all(color: const Color(0xFF746653)),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 5),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox.square(
+                                      dimension: 7,
+                                      child: ColoredBox(color: signal),
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Flexible(
+                                      child: Text(
+                                        status,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                          color: ArcadePalette.ivory,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
+            child: _DeviceButton(onTap: onOpenDevice),
           ),
         ],
       ),
     );
   }
+}
+
+class _VentSlots extends StatelessWidget {
+  const _VentSlots();
+
+  @override
+  Widget build(BuildContext context) => const ExcludeSemantics(
+        child: SizedBox(
+          width: 28,
+          height: 12,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _VentSlot(),
+              _VentSlot(),
+              _VentSlot(),
+            ],
+          ),
+        ),
+      );
+}
+
+class _VentSlot extends StatelessWidget {
+  const _VentSlot();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 2,
+        decoration: BoxDecoration(
+          color: const Color(0xFF73654F),
+          borderRadius: BorderRadius.circular(1),
+        ),
+      );
 }
 
 class _ToolTile extends StatelessWidget {
@@ -357,16 +478,64 @@ class _ToolTile extends StatelessWidget {
     final theme = Theme.of(context);
     final studio = StudioPalette.isActive(context);
     final arcade = ArcadePalette.isActive(context);
+    if (arcade) {
+      return PressScale(
+        child: ArcadeFrame(
+          color: ArcadePalette.ivory,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: ArcadePalette.cabinet,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                  child: Row(
+                    children: [
+                      AppIcon(icon, size: 22, color: fill),
+                      const Spacer(),
+                      SizedBox(
+                          width: 12, height: 3, child: ColoredBox(color: fill)),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: ArcadePalette.ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const AppIcon(AppIcons.chevronRight,
+                          color: ArcadePalette.ink, size: 15),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final art = SizedBox.square(
       dimension: studio ? 52 : 38,
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: fill,
-          shape: arcade
-              ? ArcadePalette.panelShape
-              : const RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(18)),
-                ),
+          shape: const RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.all(Radius.circular(18)),
+          ),
         ),
         child: AppIcon(icon, size: studio ? 27 : 21, color: tint),
       ),
@@ -437,7 +606,8 @@ class _DeviceButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     final colors = Theme.of(context).colorScheme;
-    final shape = ArcadePalette.isActive(context)
+    final arcade = ArcadePalette.isActive(context);
+    final shape = arcade
         ? ArcadePalette.panelShape
         : StudioPalette.insetShape(StudioPalette.groupRadius, 6);
     return PressScale(
@@ -445,26 +615,46 @@ class _DeviceButton extends StatelessWidget {
         color: colors.primary,
         shape: shape,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-            child: Row(
-              children: [
-                AppIcon(AppIcons.device, size: 24, color: colors.onPrimary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    session.isReady ? '管理手环' : '连接手环',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(color: colors.onPrimary),
+        child: Ink(
+          decoration: arcade
+              ? ShapeDecoration(
+                  shape: shape.copyWith(
+                      side: const BorderSide(
+                    color: Color(0x66492211),
+                  )),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFFFF9B60),
+                      ArcadePalette.orange,
+                      Color(0xFFDA5A26)
+                    ],
+                    stops: [0, 0.42, 1],
                   ),
-                ),
-                AppIcon(AppIcons.chevronRight,
-                    size: 16, color: colors.onPrimary),
-              ],
+                )
+              : null,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+              child: Row(
+                children: [
+                  AppIcon(AppIcons.device, size: 24, color: colors.onPrimary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      session.isReady ? '管理手环' : '连接手环',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(color: colors.onPrimary),
+                    ),
+                  ),
+                  AppIcon(AppIcons.chevronRight,
+                      size: 16, color: colors.onPrimary),
+                ],
+              ),
             ),
           ),
         ),

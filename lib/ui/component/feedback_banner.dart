@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/arcade_palette.dart';
 import '../theme/studio_palette.dart';
 import '../theme/paper_palette.dart';
 import 'app_icons.dart';
@@ -56,12 +57,14 @@ class FeedbackBanner extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: ShapeDecoration(
           color: background,
-          shape: StudioPalette.isActive(context)
-              ? StudioPalette.insetShape(StudioPalette.groupRadius, 8)
-              : const RoundedRectangleBorder(
-                  borderRadius:
-                      BorderRadius.all(Radius.circular(PaperPalette.shapeMd)),
-                ),
+          shape: ArcadePalette.isActive(context)
+              ? ArcadePalette.keyShape
+              : StudioPalette.isActive(context)
+                  ? StudioPalette.insetShape(StudioPalette.groupRadius, 8)
+                  : const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(
+                          Radius.circular(PaperPalette.shapeMd)),
+                    ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
