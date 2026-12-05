@@ -1,7 +1,7 @@
 name: chaos_bandpack
 description: Chaos 同步器(Flutter 重写) —— 字体包/图标包/动态图标制作 + 通过 ChaosConnect 与手环真实通信。
 publish_to: 'none'
-version: 2.0.0+18
+version: 2.0.0+19
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
