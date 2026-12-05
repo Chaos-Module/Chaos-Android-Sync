@@ -2,12 +2,12 @@
 
 手环侧使用支持 Cube 的 Core 及授权的 ChaosConnect 文件通道。模块目录支持小米手环 10 Pro `3.101.043` 和小米手环 9 Pro `3.1.190`，两款设备使用各自的构建产物。
 
-此次手环包提供 Cube 接收和生命周期，设备侧 ChaosConnect 蓝牙服务仍待接入。模拟测试通过固件文件通道和 Android CCN1 回环分别核对两端。
+小米手环 10 Pro 可从「更多 → ChaosConnect」打开连接并确认本次权限。模拟测试已覆盖设备文件通道与 Android CCN1 会话，实际蓝牙投递待真机验收。小米手环 9 Pro 已通过 Cube 宿主模拟，设备端蓝牙适配待接入。
 
 ## 安卓同步器
 
-- 连接手环并授权文件读取、写入和重命名。在「设备 → 管理模块」查看手环批准的模块。
-- P67 Release 测试包附带官方文件管理 0.4.0 和资源监测 0.2.0。文件管理提供目录浏览和文本、HEX 预览，资源监测为 Chaos 首页提供 CPU、内存与存储读数。同步器根据手环批准的目标、AP 和整包 SHA-256 选取随包模块。
+- 在手环选择「允许投递模块」可在「设备 → 管理模块」操作完整队列。选择「仅查看模块状态」可打开状态列表并刷新。
+- Release 测试包附带各目标对应的官方文件管理 0.4.0 和资源监测 0.3.0。文件管理提供目录浏览和文本、HEX 预览，资源监测为 Chaos 首页提供 CPU、内存与存储读数。同步器根据手环批准的目标、AP 和整包 SHA-256 选取随包模块。
 - 抽屉默认占屏幕 60%，可拖顶部横条。勾选后按队列启用或停用，传输和校验分别显示进度。断连会停止后续队列，重连后重新查询实际状态。
 - 停用成功会清除可重传的部署文件，保留用户数据。遇到清理未完成可重试停用。再次启用会从手机重新传送。已驻留的同一版本由 Core 安全地重新激活。
 - 原生 Cube 目录可一次刷新全部状态。同步器核对手环回传的请求编号后再显示启停结果。可手动读取和展开模块诊断。
@@ -19,20 +19,18 @@
 Cube 工具生成原生 `.cube`。维护者审查来源与代码后，用 `--approve-cube` 将包登记到对应 Core 构建。App 核对当前手环公布的目标和整包 SHA-256，将导入通过的包存入手机私有模块库。N67 使用 Core 输出目录中含 N67 重定位数据的归档。
 
 ```sh
-# Cube 仓库，P67 官方文件管理示例
-python tools/build.py --firmware /path/to/vela_ap.bin --plugin ../Chaos-Module-FileManagement/cube
-
 # Chaos-Module-Core 仓库
-python build.py --target p67-3.101.043 --approve-cube ../Cube/dist/band10pro-3.101.043/plugins/file_management.cube --approve-cube build/p67-3.101.043/resource-cube/resource_monitor.cube
+python build.py --all --approve-cube all
 
 # Android 仓库，构建随 APK 提供的官方模块
 python tool/bundle_core_modules.py ../Chaos-Module-Core --target p67-3.101.043 --module file_management --module resource_monitor
-flutter build apk --release
+python tool/bundle_core_modules.py ../Chaos-Module-Core --target n67-3.1.190 --module file_management --module resource_monitor
+flutter build apk --release --target-platform android-arm64
 ```
 
 安装与启动实验 Core 后，在抽屉上方点「导入模块包」，可同时选择多份文件。更新第三方模块须重新批准对应 SHA-256，再生成配套 Core。第三方包由用户导入，APK 只打包官方模块。
 
-### P67 官方文件管理的测试包来源
+### 早期 P67 文件管理测试包来源
 
 文件管理业务源码为 Apache-2.0。当前测试包使用下列精确源码和 Cube 构建工具，源码树包含对应许可证、工具链依赖和构建脚本。[文件管理 a6510c9](https://github.com/Chaos-Module/Chaos-Module-FileManagement/tree/a6510c9211611b325a2d9a1aa63671efd3778343) · [Cube b8dfe52](https://github.com/Chaos-Module/Cube/tree/b8dfe5245e5c341c900e280e51daf6eeda08e9e1) · [Cube 构建说明](https://github.com/Chaos-Module/Cube/blob/b8dfe5245e5c341c900e280e51daf6eeda08e9e1/docs/BUILD.md)
 
