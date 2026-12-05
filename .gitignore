@@ -50,6 +50,7 @@ app.*.map.json
 # 构建产物与本地诊断: 体积大且随时可重建, 不进仓库。
 /_probe/
 /dist/
+/assets/core_modules/*.cube
 /windows/flutter/ephemeral/
 /android/.gradle/
 /android/.kotlin/
