@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:chaos_bandpack/pack/imported_core_module.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,5 +76,63 @@ void main() {
     final pack = await ImportedCoreModule.read(File(path).openRead());
     expect(pack.artifact.id, 'cube_sample');
     expect(pack.image().sublist(0, 4), [0x7f, 0x45, 0x4c, 0x46]);
+  });
+
+  test('stores native Cube archives for each target by the complete digest',
+      () async {
+    final cache = await Directory.systemTemp.createTemp('chaos-cube-test-');
+    addTearDown(() => cache.delete(recursive: true));
+    final store = ImportedModuleStore(cache);
+    for (final (target, coreTarget) in [
+      ('band10pro-3.101.043', 'p67-3.101.043'),
+      ('band9pro-3.1.190', 'n67-3.1.190'),
+    ]) {
+      final manifest = ByteData(256)
+        ..setUint32(0, 0x43424d31)
+        ..setUint16(4, 1, Endian.little)
+        ..setUint16(6, 1, Endian.little)
+        ..setUint32(8, 1, Endian.little)
+        ..setUint32(12, 1, Endian.little);
+      final fields = manifest.buffer.asUint8List()..fillRange(16, 48, 0xab);
+      for (final (offset, value) in [
+        (48, 'sample'),
+        (80, '示例模块'),
+        (144, '1.0.0'),
+        (160, target),
+      ]) {
+        fields.setAll(offset, utf8.encode(value));
+      }
+      final archive = Archive()
+        ..addFile(ArchiveFile('manifest.cbm', fields.length, fields)
+          ..compress = false);
+      final bytes = Uint8List.fromList(ZipEncoder().encode(archive)!);
+      final imported = ImportedCoreModule.decode(bytes);
+      expect(imported.artifact.cube, isTrue);
+      expect(imported.artifact.target, coreTarget);
+      expect(imported.artifact.name, '示例模块');
+      expect(imported.artifact.digest, sha256.convert(bytes).toString());
+      expect(imported.image(), bytes);
+      expect(
+          () => ImportedCoreModule.decode(bytes.sublist(0, bytes.length - 1)),
+          throwsFormatException);
+      await store.save(imported);
+    }
+    expect((await store.load()).map((module) => module.artifact.target),
+        unorderedEquals(['p67-3.101.043', 'n67-3.1.190']));
+  });
+
+  test('reads real approved Cube artifacts when supplied', () async {
+    for (final (path, target) in [
+      (const String.fromEnvironment('CHAOS_CUBE_P67_PACKAGE'), 'p67-3.101.043'),
+      (const String.fromEnvironment('CHAOS_CUBE_N67_PACKAGE'), 'n67-3.1.190'),
+    ]) {
+      if (path.isEmpty) continue;
+      final file = File(path);
+      final imported = await ImportedCoreModule.read(file.openRead());
+      expect(imported.artifact.id, 'file_management');
+      expect(imported.artifact.target, target);
+      expect(imported.artifact.version, '0.4.0');
+      expect(imported.image(), await file.readAsBytes());
+    }
   });
 }

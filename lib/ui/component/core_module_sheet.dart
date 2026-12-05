@@ -555,6 +555,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         CoreModuleState.stopFailed =>
           '已启用',
         CoreModuleState.disabled => '已停用',
+        CoreModuleState.working => '处理中',
         CoreModuleState.inactiveWithFiles ||
         CoreModuleState.cleanupPending =>
           '已停用 · 待清理文件',
@@ -563,6 +564,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       };
 
   static ActionFeedback _feedback(CoreModuleState state) => switch (state) {
+        CoreModuleState.working => const ActionFeedback.info('手环正在处理模块。'),
         CoreModuleState.active ||
         CoreModuleState.alreadyActive =>
           const ActionFeedback.success('已启用。'),

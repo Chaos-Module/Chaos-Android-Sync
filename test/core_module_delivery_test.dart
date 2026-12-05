@@ -92,12 +92,98 @@ void main() {
   });
 
   test('bundled assets contain the approved file-management image', () async {
-    final bundled = await OfficialCoreModules.load();
-    expect(bundled.modules.keys, ['file_management']);
-    final artifact = bundled.modules['file_management']!;
+    final bundled = await OfficialCoreModules.load(null);
+    expect(bundled.keys, ['file_management']);
+    final artifact = bundled['file_management']!;
     final bytes = await OfficialCoreModules.readImage(artifact);
     expect(bytes.length, artifact.size);
     expect(sha256.convert(bytes).toString(), artifact.digest);
+  });
+
+  test('Cube upload waits for its own reply and can resend after stop',
+      () async {
+    final (device: device, delivery: delivery) = await connect();
+    const catalogPath = '/data/chaos/cube.catalog';
+    const statusRequest = '/data/chaos/cube.status.request';
+    const statusReply = '/data/chaos/cube.status.reply';
+    const base = '/data/chaos/cube-file_management';
+    const settings = '/data/cube/file_management/settings/test';
+    final artifact = CoreModuleArtifact.cube(
+      id: 'file_management',
+      title: '文件管理',
+      version: '0.4.0',
+      target: 'band10pro-3.101.043',
+      ap: 'a' * 64,
+      size: image.length,
+      digest: sha256.convert(image).toString(),
+    );
+    void put(String path, String data) {
+      device.files[path] = Uint8List.fromList(ascii.encode(data));
+    }
+
+    put(catalogPath,
+        'chaos-cube 1 p67-3.101.043 ${artifact.apSha256}\nfile_management ${artifact.digest}\n');
+    put(settings, 'keep');
+    final actions = <String>[];
+    final tokens = <String>{};
+    var active = false;
+    var uploads = 0;
+    device.onFileRenamed = (path) {
+      if (path == artifact.inbox) {
+        expect(device.files[path], image);
+        uploads++;
+        return;
+      }
+      final token = ascii.decode(device.files.remove(path)!).trim();
+      expect(token, matches(r'^[0-9a-f]{16}$'));
+      expect(tokens.add(token), isTrue);
+      final state = active ? 'active' : 'disabled';
+      if (path == statusRequest) {
+        put(statusReply,
+            'chaos-cube-status 1 $token\nfile_management $state\n');
+        return;
+      }
+      actions.add(path);
+      if (path == '$base.load') {
+        final archive = device.files.remove(artifact.inbox);
+        expect(archive, image);
+        device.files['$base.cube'] = archive!;
+        active = true;
+      } else {
+        expect(path, '$base.stop');
+        device.files.remove('$base.cube');
+        active = false;
+      }
+      put('$base.load.state', '0000000000000000 $state\n');
+      Timer(const Duration(milliseconds: 20), () {
+        final state = active ? 'active' : 'disabled';
+        put('$base.load.state', '$token $state\n');
+      });
+    };
+
+    final watch = await delivery.watchCatalog();
+    expect(watch?.cube, isTrue);
+    expect(watch?.approves(artifact), isTrue);
+    expect(await delivery.statuses(),
+        {'file_management': CoreModuleState.disabled});
+    final progress = <(int, int)>[];
+    expect(
+        (await delivery.enable(artifact, image,
+                onProgress: (sent, total) => progress.add((sent, total))))
+            .state,
+        CoreModuleState.active);
+    expect(progress, [(4, 4)]);
+    expect(
+        (await delivery.enable(artifact, image)).state, CoreModuleState.active);
+    expect(uploads, 1);
+    expect(
+        (await delivery.disable(artifact.id)).state, CoreModuleState.disabled);
+    expect(device.files['$base.cube'], isNull);
+    expect(ascii.decode(device.files[settings]!), 'keep');
+    expect(
+        (await delivery.enable(artifact, image)).state, CoreModuleState.active);
+    expect(uploads, 2);
+    expect(actions, ['$base.load', '$base.stop', '$base.load']);
   });
 
   test('reads the device catalog without publishing an operation', () async {

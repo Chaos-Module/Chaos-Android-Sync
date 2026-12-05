@@ -12,9 +12,17 @@ import 'file_engine.dart';
 const _requestPath = '/data/chaos/p2.request';
 const _resultPath = '/data/chaos/p2.result';
 const _catalogPath = '/data/chaos/p2.catalog';
+const _cubeCatalog = '/data/chaos/cube.catalog';
+const _cubeStatusRequest = '/data/chaos/cube.status.request';
+const _cubeStatusReply = '/data/chaos/cube.status.reply';
 const coreModuleTarget = 'p67-3.101.043';
 const coreModuleImageLimit = 1024 * 1024;
-final _moduleId = RegExp(r'^[a-z][a-z0-9_]{0,30}$');
+const cubePackageLimit = 4 * 1024 * 1024;
+const cubeTargets = {
+  'band10pro-3.101.043': 'p67-3.101.043',
+  'band9pro-3.1.190': 'n67-3.1.190',
+};
+final _moduleId = RegExp(r'^[a-z][a-z0-9_-]{0,30}$');
 final _sha256 = RegExp(r'^[0-9a-f]{64}$');
 
 /// Catalog of the exact images approved by one experimental Core build.
@@ -78,7 +86,34 @@ class CoreModuleCatalog {
 
 class CoreModuleArtifact {
   const CoreModuleArtifact._(this.id, this.filename, this.inbox, this.size,
-      this.digest, this.apSha256, this.name, this.version);
+      this.digest, this.apSha256, this.name, this.version,
+      {this.target = coreModuleTarget, this.cube = false});
+
+  factory CoreModuleArtifact.cube(
+      {required String id,
+      required String title,
+      required String version,
+      required String target,
+      required String ap,
+      required int size,
+      required String digest}) {
+    final coreTarget = cubeTargets[target];
+    if (coreTarget == null ||
+        !_moduleId.hasMatch(id) ||
+        const {'archive', 'modules', 'plugin'}.contains(id) ||
+        !_sha256.hasMatch(ap) ||
+        !_sha256.hasMatch(digest) ||
+        size <= 0 ||
+        size > cubePackageLimit ||
+        title.trim().isEmpty ||
+        title.codeUnits.any((unit) => unit < 32 || unit == 127) ||
+        !_version.hasMatch(version)) {
+      throw const FormatException('Cube 的固件、ABI 或模块标识无效。');
+    }
+    return CoreModuleArtifact._(id, '$id.cube', '/data/chaos/cube-$id.incoming',
+        size, digest, ap, title, version,
+        target: coreTarget, cube: true);
+  }
 
   factory CoreModuleArtifact.fromPackageManifest(Object? manifest) {
     if (manifest
@@ -119,21 +154,29 @@ class CoreModuleArtifact {
   final String apSha256;
   final String name;
   final String version;
+  final String target;
+  final bool cube;
 }
 
 class WatchModuleCatalog {
-  const WatchModuleCatalog._(this.protocol, this.apSha256, this._digests);
+  const WatchModuleCatalog._(this.protocol, this.apSha256, this._digests,
+      {this.cube = false, this.target = coreModuleTarget});
 
   final int protocol;
   final String apSha256;
   final Map<String, String> _digests;
+  final bool cube;
+  final String target;
 
   Iterable<String> get moduleIds => _digests.keys;
 
   bool approves(CoreModuleArtifact module) =>
-      apSha256 == module.apSha256 && _digests[module.id] == module.digest;
+      cube == module.cube &&
+      target == module.target &&
+      apSha256 == module.apSha256 &&
+      _digests[module.id] == module.digest;
 
-  bool get supportsBatchStatus => protocol >= 2;
+  bool get supportsBatchStatus => cube || protocol >= 2;
 }
 
 enum CoreModuleState {
@@ -141,6 +184,7 @@ enum CoreModuleState {
   alreadyActive('already_active'),
   disabled('disabled'),
   inactiveWithFiles('inactive_with_files'),
+  working('working'),
   stopFailed('stop_failed'),
   cleanupPending('cleanup_pending'),
   activeCleanupPending('active_cleanup_pending'),
@@ -178,6 +222,7 @@ class CoreModuleDelivery {
 
   final FileEngine _engine;
   bool _busy = false;
+  WatchModuleCatalog? _watch;
 
   static String readableError(Object error) => switch (error) {
         CcException(status: CcStatus.access) => '手环尚未授权文件操作。',
@@ -191,20 +236,20 @@ class CoreModuleDelivery {
       };
 
   Future<WatchModuleCatalog?> watchCatalog() => _exclusive(() async {
-        final Uint8List bytes;
-        try {
-          bytes = await _engine.readFile(_catalogPath, limit: 8192);
-        } on CcException catch (e) {
-          if (e.status == CcStatus.notFound) return null;
-          rethrow;
-        }
-        final lines = ascii.decode(bytes, allowInvalid: true).split('\n');
+        _watch = null;
+        final native = await _readText(_cubeCatalog, 8192);
+        final cube = native != null;
+        final text = native ?? await _readText(_catalogPath, 8192);
+        if (text == null) return null;
+        final lines = text.split('\n');
         if (lines.last.isNotEmpty || lines.length < 3) return null;
         final header = lines.first.split(' ');
         if (header.length != 4 ||
-            header[0] != 'chaos-core' ||
-            (header[1] != '1' && header[1] != '2') ||
-            header[2] != coreModuleTarget) {
+            header[0] != (cube ? 'chaos-cube' : 'chaos-core') ||
+            (!cube && header[1] != '1' && header[1] != '2') ||
+            (cube && header[1] != '1') ||
+            !cubeTargets.containsValue(header[2]) ||
+            (!cube && header[2] != coreModuleTarget)) {
           return null;
         }
         final ap = header.last;
@@ -220,7 +265,10 @@ class CoreModuleDelivery {
           }
           digests[fields[0]] = fields[1];
         }
-        return WatchModuleCatalog._(int.parse(header[1]), ap, digests);
+        final watch = WatchModuleCatalog._(int.parse(header[1]), ap, digests,
+            cube: cube, target: header[2]);
+        if (cube) await _cubeStatuses(watch, const Duration(seconds: 8));
+        return _watch = watch;
       });
 
   Future<Set<String>> matchingModules(CoreModuleCatalog catalog) async {
@@ -235,12 +283,20 @@ class CoreModuleDelivery {
     String id, {
     Duration timeout = const Duration(seconds: 8),
   }) =>
-      _exclusive(() => _request('status', id, timeout));
+      _exclusive(() async {
+        final watch = _watch;
+        if (watch?.cube != true) return _request('status', id, timeout);
+        final states = await _cubeStatuses(watch!, timeout);
+        return CoreModuleReply(
+            states[id] ?? CoreModuleState.statusUnavailable, '');
+      });
 
   Future<Map<String, CoreModuleState>> statuses({
     Duration timeout = const Duration(seconds: 8),
   }) =>
       _exclusive(() async {
+        final watch = _watch;
+        if (watch?.cube == true) return _cubeStatuses(watch!, timeout);
         final (kind, body) =
             await _requestText('status', '*', timeout, resultLimit: 4096);
         final lines = body.split('\n');
@@ -264,7 +320,9 @@ class CoreModuleDelivery {
     String id, {
     Duration timeout = const Duration(seconds: 8),
   }) =>
-      _exclusive(() => _request('disable', id, timeout));
+      _exclusive(() => _watch?.cube == true
+          ? _cubeAction(id, false, timeout)
+          : _request('disable', id, timeout));
 
   Future<CoreModuleReply> enable(
     CoreModuleArtifact module,
@@ -277,6 +335,18 @@ class CoreModuleDelivery {
         if (bytes.length != module.size ||
             sha256.convert(bytes).toString() != module.digest) {
           throw const FormatException('所选模块文件与 Core 构建报告不匹配。');
+        }
+        if (module.cube) {
+          final watch = _watch;
+          if (watch?.approves(module) != true)
+            throw const FormatException('手环未批准此 Cube 包。');
+          final state = (await _cubeStatuses(watch!, timeout))[module.id]!;
+          if (state != CoreModuleState.disabled &&
+              state != CoreModuleState.inactiveWithFiles) {
+            return CoreModuleReply(state, '');
+          }
+          await _publishFile(module.inbox, bytes, onProgress: onProgress);
+          return _cubeAction(module.id, true, timeout);
         }
         final current = await _request('status', module.id, timeout);
         if (current.state != CoreModuleState.disabled &&
@@ -309,6 +379,107 @@ class CoreModuleDelivery {
   static CoreModuleState _decodeState(String status) =>
       CoreModuleState.values.where((item) => item.wire == status).firstOrNull ??
       (throw const FormatException('Core 返回了未知状态。'));
+
+  Future<Map<String, CoreModuleState>> _cubeStatuses(
+      WatchModuleCatalog watch, Duration timeout) async {
+    final token = _token();
+    await _publishRequest(_cubeStatusRequest, '$token\n');
+    return _poll(timeout, () async {
+      final lines = (await _readText(_cubeStatusReply, 4096))?.split('\n');
+      if (lines == null || lines.first != 'chaos-cube-status 1 $token')
+        return null;
+      final result = <String, CoreModuleState>{};
+      for (final line in lines.skip(1).take(lines.length - 2)) {
+        final fields = line.split(' ');
+        if (fields.length != 2 ||
+            !watch._digests.containsKey(fields[0]) ||
+            result.containsKey(fields[0])) {
+          throw const FormatException('Cube 状态清单无效。');
+        }
+        result[fields[0]] = _decodeState(fields[1]);
+      }
+      if (lines.last.isNotEmpty || result.length != watch._digests.length) {
+        throw const FormatException('Cube 状态清单不完整。');
+      }
+      return result;
+    });
+  }
+
+  Future<CoreModuleReply> _cubeAction(
+      String id, bool enable, Duration timeout) async {
+    if (_watch?._digests.containsKey(id) != true)
+      throw const FormatException('手环未批准此模块。');
+    final token = _token();
+    final base = '/data/chaos/cube-$id';
+    await _publishRequest('$base.${enable ? 'load' : 'stop'}', '$token\n');
+    return _poll(timeout, () async {
+      final value = await _readText('$base.load.state', 64);
+      if (value == null ||
+          !value.startsWith('$token ') ||
+          !value.endsWith('\n')) return null;
+      final status = value.substring(17, value.length - 1);
+      return switch (status) {
+        'checking' || 'waiting_ui' || 'disabled_cleanup_pending' => null,
+        'deactivation_failed' =>
+          const CoreModuleReply(CoreModuleState.stopFailed, ''),
+        'registration_failed' ||
+        'driver_unavailable' =>
+          const CoreModuleReply(CoreModuleState.loadFailed, ''),
+        'io_error' =>
+          const CoreModuleReply(CoreModuleState.deploymentFailed, ''),
+        'cancelled' =>
+          const CoreModuleReply(CoreModuleState.statusUnavailable, ''),
+        _ => CoreModuleReply(_decodeState(status), ''),
+      };
+    });
+  }
+
+  static String _token() => List.generate(
+      8, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+
+  Future<String?> _readText(String path, int limit) async {
+    try {
+      return ascii.decode(await _engine.readFile(path, limit: limit));
+    } on CcException catch (e) {
+      if (e.status == CcStatus.notFound) return null;
+      rethrow;
+    }
+  }
+
+  Future<void> _publishRequest(String destination, String text) async {
+    if (await _engine.exists(destination)) throw StateError('手环仍有未处理的模块请求。');
+    await _publishFile(destination, Uint8List.fromList(ascii.encode(text)));
+  }
+
+  Future<void> _publishFile(String destination, Uint8List bytes,
+      {UploadProgress? onProgress}) async {
+    final temporary = '$destination.${_token()}';
+    try {
+      await _engine.writeFile(temporary, bytes,
+          overwrite: false, onProgress: onProgress);
+      await _engine.rename(temporary, destination);
+    } catch (_) {
+      try {
+        await _engine.remove(temporary);
+      } catch (_) {
+        // An interrupted connection can leave an unpublished temporary file.
+      }
+      rethrow;
+    }
+  }
+
+  Future<T> _poll<T>(Duration timeout, Future<T?> Function() read) async {
+    final timer = Stopwatch()..start();
+    while (timer.elapsed < timeout) {
+      final value = await read();
+      if (value != null) return value;
+      final remaining = timeout - timer.elapsed;
+      if (remaining <= Duration.zero) break;
+      const interval = Duration(milliseconds: 250);
+      await Future<void>.delayed(remaining < interval ? remaining : interval);
+    }
+    throw TimeoutException('未收到 Core 的操作结果。', timeout);
+  }
 
   Future<(String, String)> _requestText(
       String action, String id, Duration timeout,

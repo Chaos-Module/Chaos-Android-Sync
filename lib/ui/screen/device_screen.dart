@@ -679,15 +679,17 @@ class _DeviceScreenState extends State<DeviceScreen> {
     }
     bool connected() => current() && identical(delivery, _session.coreModuleDelivery);
     _setProgress(_DeviceAction.modules, '正在检查 Core 模块');
-    final catalog = await OfficialCoreModules.load();
-    if (!connected()) return;
     final watch = await delivery.watchCatalog();
+    if (!connected()) return;
+    final catalog = await OfficialCoreModules.load(watch);
     final store = await ImportedModuleStore.open();
     final imports = {
       for (final pack in await store.load())
-        if (!catalog.modules.containsKey(pack.artifact.id)) pack.artifact.id: pack,
+        if (pack.artifact.cube == (watch?.cube ?? false) &&
+            pack.artifact.target == (watch?.target ?? coreModuleTarget) &&
+            !catalog.containsKey(pack.artifact.id)) pack.artifact.id: pack,
     };
-    final modules = [...catalog.modules.values, ...imports.values.map((pack) => pack.artifact)];
+    final modules = [...catalog.values, ...imports.values.map((pack) => pack.artifact)];
     if (!mounted || !connected()) return;
     setState(() => _progress.remove(_DeviceAction.modules));
     final summary = await showModalBottomSheet<ActionFeedback>(
@@ -727,7 +729,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               final pack = await ImportedCoreModule.read(source);
               final module = pack.artifact;
               if (!connected()) break;
-              if (catalog.modules.containsKey(module.id) || !watch.approves(module)) {
+              if (catalog.containsKey(module.id) || !watch.approves(module)) {
                 throw const FormatException('手环未批准此模块包，请核对 Core 版本和包摘要。');
               }
               if (approved.any((entry) => entry.id == module.id)) continue;
