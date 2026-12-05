@@ -81,6 +81,12 @@ kotlin {
     }
 }
 
+// Flutter's previous asset manifest cannot track a generated package added
+// between Gradle builds. Track the bundle directory as a compilation input.
+tasks.matching { it.name.startsWith("compileFlutterBuild") }.configureEach {
+    inputs.dir(rootProject.projectDir.parentFile.resolve("assets/core_modules"))
+}
+
 flutter {
     source = "../.."
 }
