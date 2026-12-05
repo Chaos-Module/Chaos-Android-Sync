@@ -53,6 +53,39 @@ Future<void> open(WidgetTester tester, CoreModuleSheet sheet) async {
 }
 
 void main() {
+  testWidgets('只读授权可以刷新模块状态，隐藏投递操作', (tester) async {
+    var reads = 0;
+    await open(tester, CoreModuleSheet(
+      modules: [modules.first],
+      watchIds: {'file_management', 'third_party'},
+      compatibleIds: {'file_management'},
+      readOnly: true,
+      canContinue: () => true,
+      status: (_) async => throw StateError('unexpected individual read'),
+      batchStatus: () async {
+        reads++;
+        return {
+          'file_management': CoreModuleState.active,
+          'third_party': CoreModuleState.disabled,
+        };
+      },
+      enable: (_, __) async => throw StateError('unexpected enable'),
+      disable: (_) async => throw StateError('unexpected disable'),
+      importModules: () async => throw StateError('unexpected import'),
+    ));
+    expect(find.text('模块状态'), findsOneWidget);
+    expect(find.text('已启用'), findsOneWidget);
+    expect(find.text('third_party'), findsOneWidget);
+    expect(find.text('已停用'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('启用所选'), findsNothing);
+    expect(find.text('停用所选'), findsNothing);
+    expect(find.byTooltip('导入模块包'), findsNothing);
+    await tester.tap(find.byTooltip('刷新模块状态'));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+  });
+
   testWidgets('批量读取状态，确认后移除停用的导入包', (tester) async {
     var reads = 0;
     var removed = false;

@@ -13,6 +13,7 @@ const _requestPath = '/data/chaos/p2.request';
 const _resultPath = '/data/chaos/p2.result';
 const _catalogPath = '/data/chaos/p2.catalog';
 const _cubeCatalog = '/data/chaos/cube.catalog';
+const _cubeStatusSnapshot = '/data/chaos/cube.status';
 const _cubeStatusRequest = '/data/chaos/cube.status.request';
 const _cubeStatusReply = '/data/chaos/cube.status.reply';
 const coreModuleTarget = 'p67-3.101.043';
@@ -160,13 +161,16 @@ class CoreModuleArtifact {
 
 class WatchModuleCatalog {
   const WatchModuleCatalog._(this.protocol, this.apSha256, this._digests,
-      {this.cube = false, this.target = coreModuleTarget});
+      {this.cube = false,
+      this.target = coreModuleTarget,
+      this.readOnly = false});
 
   final int protocol;
   final String apSha256;
   final Map<String, String> _digests;
   final bool cube;
   final String target;
+  final bool readOnly;
 
   Iterable<String> get moduleIds => _digests.keys;
 
@@ -235,14 +239,18 @@ class CoreModuleDelivery {
         _ => error.toString().replaceFirst('Bad state: ', ''),
       };
 
-  Future<WatchModuleCatalog?> watchCatalog() => _exclusive(() async {
+  Future<WatchModuleCatalog?> watchCatalog({bool readOnly = false}) =>
+      _exclusive(() async {
         _watch = null;
         final native = await _readText(_cubeCatalog, 8192);
         final cube = native != null;
+        if (!cube && readOnly) {
+          throw const FormatException('当前手环 Core 不支持只读模块状态。');
+        }
         final text = native ?? await _readText(_catalogPath, 8192);
         if (text == null) return null;
         final lines = text.split('\n');
-        if (lines.last.isNotEmpty || lines.length < 3) return null;
+        if (lines.last.isNotEmpty || lines.length < (cube ? 2 : 3)) return null;
         final header = lines.first.split(' ');
         if (header.length != 4 ||
             header[0] != (cube ? 'chaos-cube' : 'chaos-core') ||
@@ -266,8 +274,10 @@ class CoreModuleDelivery {
           digests[fields[0]] = fields[1];
         }
         final watch = WatchModuleCatalog._(int.parse(header[1]), ap, digests,
-            cube: cube, target: header[2]);
-        if (cube) await _cubeStatuses(watch, const Duration(seconds: 8));
+            cube: cube, target: header[2], readOnly: readOnly);
+        if (cube && !readOnly && digests.isNotEmpty) {
+          await _cubeStatuses(watch, const Duration(seconds: 8));
+        }
         return _watch = watch;
       });
 
@@ -320,9 +330,12 @@ class CoreModuleDelivery {
     String id, {
     Duration timeout = const Duration(seconds: 8),
   }) =>
-      _exclusive(() => _watch?.cube == true
-          ? _cubeAction(id, false, timeout)
-          : _request('disable', id, timeout));
+      _exclusive(() {
+        _requireDeliveryPermission();
+        return _watch?.cube == true
+            ? _cubeAction(id, false, timeout)
+            : _request('disable', id, timeout);
+      });
 
   Future<CoreModuleReply> enable(
     CoreModuleArtifact module,
@@ -331,6 +344,7 @@ class CoreModuleDelivery {
     Duration timeout = const Duration(seconds: 20),
   }) =>
       _exclusive(() async {
+        _requireDeliveryPermission();
         final bytes = Uint8List.fromList(image);
         if (bytes.length != module.size ||
             sha256.convert(bytes).toString() != module.digest) {
@@ -382,27 +396,51 @@ class CoreModuleDelivery {
 
   Future<Map<String, CoreModuleState>> _cubeStatuses(
       WatchModuleCatalog watch, Duration timeout) async {
+    if (watch.readOnly) {
+      String? text;
+      try {
+        text = await _readText(_cubeStatusSnapshot, 8192);
+      } on CcException catch (error) {
+        if (error.status != CcStatus.access) rethrow;
+      }
+      final lines = text?.split('\n');
+      if (lines == null || lines.first != 'chaos-cube-status 1') {
+        throw const FormatException('手环未提供可读取的 Cube 状态。');
+      }
+      return _parseCubeStatuses(watch, lines);
+    }
     final token = _token();
     await _publishRequest(_cubeStatusRequest, '$token\n');
     return _poll(timeout, () async {
       final lines = (await _readText(_cubeStatusReply, 4096))?.split('\n');
       if (lines == null || lines.first != 'chaos-cube-status 1 $token')
         return null;
-      final result = <String, CoreModuleState>{};
-      for (final line in lines.skip(1).take(lines.length - 2)) {
-        final fields = line.split(' ');
-        if (fields.length != 2 ||
-            !watch._digests.containsKey(fields[0]) ||
-            result.containsKey(fields[0])) {
-          throw const FormatException('Cube 状态清单无效。');
-        }
-        result[fields[0]] = _decodeState(fields[1]);
-      }
-      if (lines.last.isNotEmpty || result.length != watch._digests.length) {
-        throw const FormatException('Cube 状态清单不完整。');
-      }
-      return result;
+      return _parseCubeStatuses(watch, lines);
     });
+  }
+
+  static Map<String, CoreModuleState> _parseCubeStatuses(
+      WatchModuleCatalog watch, List<String> lines) {
+    if (lines.last.isNotEmpty || lines.length != watch._digests.length + 2) {
+      throw const FormatException('Cube 状态清单不完整。');
+    }
+    final result = <String, CoreModuleState>{};
+    for (final line in lines.skip(1).take(lines.length - 2)) {
+      final fields = line.split(' ');
+      if (fields.length != 2 ||
+          !watch._digests.containsKey(fields[0]) ||
+          result.containsKey(fields[0])) {
+        throw const FormatException('Cube 状态清单无效。');
+      }
+      result[fields[0]] = _decodeState(fields[1]);
+    }
+    return result;
+  }
+
+  void _requireDeliveryPermission() {
+    if (_watch?.readOnly == true) {
+      throw StateError('本次连接仅允许查看模块状态。');
+    }
   }
 
   Future<CoreModuleReply> _cubeAction(

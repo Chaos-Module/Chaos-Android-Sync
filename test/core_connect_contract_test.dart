@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:chaos_bandpack/chaos/core_module_delivery.dart';
 import 'package:chaos_bandpack/chaos/file_engine.dart';
 import 'package:chaos_bandpack/protocol/cc_client.dart';
 import 'package:chaos_bandpack/protocol/frame_link.dart';
@@ -56,7 +57,7 @@ void main() {
     expect(access.allows(CcPerm.read | CcPerm.write | CcPerm.deleteRename),
         isTrue);
     expect(ascii.decode(await engine.readFile('/data/chaos/cube.catalog')),
-        'catalog');
+        startsWith('chaos-cube 1 p67-3.101.043 '));
     await expectLater(
       engine.stat('/data/chaos/settings.cfg'),
       throwsA(isA<CcException>()
@@ -68,6 +69,40 @@ void main() {
         temporary, Uint8List.fromList(ascii.encode('123456789')),
         overwrite: false);
     await engine.rename(temporary, destination);
+    await client.close();
+    expect(await process.exitCode, 0, reason: await errors);
+  },
+      skip: executable == null
+          ? 'Core host session executable was not supplied'
+          : false);
+
+  test('only a read is needed to display the Rust Core status snapshot',
+      () async {
+    final process = await Process.start(executable!, ['--read-only']);
+    final errors = process.stderr.transform(utf8.decoder).join();
+    final client = CcClient(CoreProcess(process));
+    addTearDown(() async {
+      await client.close();
+      process.kill();
+    });
+    final engine = FileEngine(client);
+    await engine.handshake();
+    final access = await engine.access();
+    expect(access.granted, isTrue);
+    expect(access.mask, CcPerm.read);
+    final delivery = CoreModuleDelivery.forEngine(engine);
+    final watch = await delivery.watchCatalog(readOnly: true);
+    expect(watch?.moduleIds, ['sample']);
+    expect(await delivery.statuses(), {'sample': CoreModuleState.active});
+    expect((await delivery.status('sample')).state, CoreModuleState.active);
+    await expectLater(delivery.disable('sample'), throwsStateError);
+    await expectLater(
+      engine.writeFile('/data/chaos/cube.status.request.0123456789abcdef',
+          Uint8List.fromList(ascii.encode('0123456789abcdef\n')),
+          overwrite: false),
+      throwsA(isA<CcException>()
+          .having((error) => error.status, 'status', CcStatus.access)),
+    );
     await client.close();
     expect(await process.exitCode, 0, reason: await errors);
   },

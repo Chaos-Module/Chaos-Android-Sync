@@ -669,17 +669,24 @@ class _DeviceScreenState extends State<DeviceScreen> {
   Future<void> _manageCoreModules() => _guard((current) async {
     final delivery = _session.coreModuleDelivery;
     if (delivery == null) return;
-    if (_session.access?.allows(CcPerm.read | CcPerm.write | CcPerm.deleteRename) != true) {
+    bool connected() =>
+        current() && identical(delivery, _session.coreModuleDelivery);
+    await _session.refreshAccess();
+    if (!connected()) return;
+    final access = _session.access;
+    if (access == null || !access.allows(CcPerm.read)) {
       setState(() {
-        _notes[_DeviceAction.modules] = const ActionFeedback.info(
-          '请先在手环授权文件读取、写入及重命名，再管理 Core 模块。',
+        _notes[_DeviceAction.modules] = ActionFeedback.info(
+          access?.authState == 3 || access?.authState == 4
+              ? '请重新连接，并在手环上授权。'
+              : '请在手环上确认本次连接。',
         );
       });
       return;
     }
-    bool connected() => current() && identical(delivery, _session.coreModuleDelivery);
+    final readOnly = !access.allows(CcPerm.write | CcPerm.deleteRename);
     _setProgress(_DeviceAction.modules, '正在检查 Core 模块');
-    final watch = await delivery.watchCatalog();
+    final watch = await delivery.watchCatalog(readOnly: readOnly);
     if (!connected()) return;
     final catalog = await OfficialCoreModules.load(watch);
     final store = await ImportedModuleStore.open();
@@ -702,6 +709,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
       showDragHandle: false,
       builder: (_) => CoreModuleSheet(
         modules: modules,
+        readOnly: readOnly,
         watchIds: watch?.moduleIds.toSet() ?? const {},
         compatibleIds: {for (final module in modules) if (watch?.approves(module) == true) module.id},
         batchStatus: watch?.supportsBatchStatus == true ? delivery.statuses : null,

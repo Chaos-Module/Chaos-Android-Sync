@@ -69,6 +69,8 @@ class _Session extends ChaosSession {
   final attempts = <BandDevice>[];
   bool _lost = false;
   bool _releasing = false;
+  bool pendingApproval = false;
+  int accessRefreshes = 0;
 
   @override
   LinkState get state => _lost ? LinkState.failed : LinkState.ready;
@@ -106,11 +108,16 @@ class _Session extends ChaosSession {
       : CcAccess(
           android: true,
           policy: CcPolicy.allow,
-          authState: 0,
-          mask: CcPerm.read | CcPerm.nsh,
+          authState: pendingApproval ? 1 : 0,
+          mask: pendingApproval ? 0 : CcPerm.read | CcPerm.nsh,
           token: 0,
-          granted: true,
+          granted: !pendingApproval,
         );
+
+  @override
+  Future<void> refreshAccess() async {
+    accessRefreshes++;
+  }
 
   void loseLink() {
     _lost = true;
@@ -149,11 +156,13 @@ Future<void> _boot(WidgetTester tester, _Session session) async {
 }
 
 void main() {
-  testWidgets('模块入口提示手环文件权限', (tester) async {
-    await _boot(tester, _Session(_Files(), _Terminal()));
+  testWidgets('模块入口刷新权限并提示手环确认', (tester) async {
+    final session = _Session(_Files(), _Terminal())..pendingApproval = true;
+    await _boot(tester, session);
     await tester.tap(find.text('管理模块'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('授权文件读取、写入及重命名'), findsOneWidget);
+    expect(session.accessRefreshes, 1);
+    expect(find.text('请在手环上确认本次连接。'), findsOneWidget);
   });
 
   testWidgets('release gates one-tap reconnect without replaying stale operations', (tester) async {

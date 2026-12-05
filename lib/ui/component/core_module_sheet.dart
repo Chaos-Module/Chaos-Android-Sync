@@ -31,6 +31,7 @@ class CoreModuleSheet extends StatefulWidget {
     this.batchStatus,
     this.importedIds = const {},
     this.removeImport,
+    this.readOnly = false,
   });
 
   final List<CoreModuleArtifact> modules;
@@ -47,6 +48,7 @@ class CoreModuleSheet extends StatefulWidget {
   final Future<Map<String, CoreModuleState>> Function()? batchStatus;
   final Set<String> importedIds;
   final Future<void> Function(CoreModuleArtifact module)? removeImport;
+  final bool readOnly;
 
   @override
   State<CoreModuleSheet> createState() => _CoreModuleSheetState();
@@ -69,15 +71,17 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   ModuleProgress? _progress;
   ActionFeedback? _summary;
 
-  List<String> get _visibleIds => [
-        ..._modules.keys,
-        for (final id in widget.watchIds)
-          if (!_modules.containsKey(id) &&
-              (_canDisable(id) ||
-                  _states[id] == CoreModuleState.restartRequired ||
-                  _results.containsKey(id)))
-            id,
-      ];
+  List<String> get _visibleIds => widget.readOnly
+      ? widget.watchIds.toList()
+      : [
+          ..._modules.keys,
+          for (final id in widget.watchIds)
+            if (!_modules.containsKey(id) &&
+                (_canDisable(id) ||
+                    _states[id] == CoreModuleState.restartRequired ||
+                    _results.containsKey(id)))
+              id,
+        ];
 
   @override
   void initState() {
@@ -211,11 +215,12 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   }
 
   bool _canEnable(String id) =>
+      !widget.readOnly &&
       _compatibleIds.contains(id) &&
       (_states[id] == CoreModuleState.disabled ||
           _states[id] == CoreModuleState.inactiveWithFiles);
 
-  bool _canDisable(String id) => switch (_states[id]) {
+  bool _canDisable(String id) => !widget.readOnly && (switch (_states[id]) {
         CoreModuleState.active ||
         CoreModuleState.alreadyActive ||
         CoreModuleState.activeCleanupPending ||
@@ -224,10 +229,13 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         CoreModuleState.cleanupPending =>
           true,
         _ => false,
-      };
+      });
 
   Future<void> _run(List<String> ids, {bool? enable}) async {
-    if (_running || ids.isEmpty || !widget.canContinue()) return;
+    if (_running ||
+        ids.isEmpty ||
+        !widget.canContinue() ||
+        (widget.readOnly && enable != null)) return;
     setState(() {
       _running = true;
       _stop = false;
@@ -340,9 +348,9 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                   Row(
                     children: [
                       Expanded(
-                          child: Text('Core 模块',
+                          child: Text(widget.readOnly ? '模块状态' : 'Core 模块',
                               style: theme.textTheme.titleLarge)),
-                      if (widget.importModules != null)
+                      if (!widget.readOnly && widget.importModules != null)
                         IconButton(
                           tooltip: '导入模块包',
                           onPressed: _running || _importing || !available
@@ -385,6 +393,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                       children: [
                         if (_summary case final summary?)
                           FeedbackBanner(summary),
+                        if (widget.readOnly && widget.watchIds.isEmpty)
+                          const ListTile(title: Text('暂无模块')),
                         for (final id in _visibleIds) ...[
                           _tile(id, available),
                           if (_results[id] case final result?)
@@ -405,7 +415,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                           _stop ? null : () => setState(() => _stop = true),
                       label: Text(_stop ? '当前项结束后停止' : '完成当前项后停止'),
                     )
-                  else
+                  else if (!widget.readOnly)
                     Wrap(
                       spacing: 8,
                       children: [
@@ -454,7 +464,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     final version = approved && !compatible ? null : module?.version;
     final description = [
       approved ? _statusLabel(state) : '更新手环或同步器后可用',
-      if (approved && !compatible) '手机没有匹配的模块包',
+      if (!widget.readOnly && approved && !compatible) '手机没有匹配的模块包',
     ].join(' · ');
     final title = Text(version == null || version.isEmpty
         ? _name(id)
@@ -464,7 +474,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         !_importing &&
         available &&
         (_canEnable(id) || _canDisable(id));
-    final action = !_running && !_importing && available
+    final action = !widget.readOnly && !_running && !_importing && available
         ? _rowAction(id, module, state, compatible)
         : null;
     void select(bool? checked) => setState(() {
@@ -477,7 +487,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     if (studio) {
       return Semantics(
         key: ValueKey(id),
-        checked: selected,
+        checked: widget.readOnly ? null : selected,
         child: Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Material(
@@ -495,24 +505,30 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
               title: title,
               subtitle: Text(description),
               minVerticalPadding: 10,
-              leading: AppIcon(
-                arcade
-                    ? selected
-                        ? Icons.check_box
-                        : Icons.check_box_outline_blank
-                    : selected
-                        ? AppIcons.selected
-                        : AppIcons.unselected,
-                color: selected && !arcade
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
+              leading: widget.readOnly
+                  ? null
+                  : AppIcon(
+                      arcade
+                          ? selected
+                              ? Icons.check_box
+                              : Icons.check_box_outline_blank
+                          : selected
+                              ? AppIcons.selected
+                              : AppIcons.unselected,
+                      color: selected && !arcade
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
               trailing: action,
               onTap: canSelect ? () => select(!selected) : null,
             ),
           ),
         ),
       );
+    }
+    if (widget.readOnly) {
+      return ListTile(
+          key: ValueKey(id), title: title, subtitle: Text(description));
     }
     return CheckboxListTile(
       key: ValueKey(id),
