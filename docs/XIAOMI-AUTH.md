@@ -12,7 +12,7 @@ flutter build apk --release \
   --dart-define=XIAOMI_REDIRECT_URI=chaosstudio://oauth/xiaomi
 ```
 
-没有 `XIAOMI_CLIENT_ID` 时，界面会保留说明但禁用登录按钮。仓库不包含 client ID、App Secret、账号密码或任何令牌。
+没有 `XIAOMI_CLIENT_ID` 时，界面会保留说明，点击登录会提示尚未配置应用 ID。仓库不包含 client ID、App Secret、账号密码或任何令牌。
 
 ## AuthKey 说明
 
