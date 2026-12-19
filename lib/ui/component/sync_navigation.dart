@@ -32,7 +32,9 @@ class SyncNavigation extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final width = MediaQuery.sizeOf(context).width;
     final arcade = ArcadePalette.isActive(context);
-    final surface = arcade ? ArcadePalette.cabinet : colors.surfaceContainer;
+    final surface = arcade && colors.brightness == Brightness.dark
+        ? ArcadePalette.cabinet
+        : colors.surfaceContainer;
     final duration = animationsEnabled(context)
         ? const Duration(milliseconds: 320)
         : Duration.zero;
@@ -42,7 +44,9 @@ class SyncNavigation extends StatelessWidget {
       curve: Curves.easeInOutCubic,
       builder: (context, lift, child) {
         final edge = BorderSide(
-          color: arcade ? const Color(0xFF464954) : colors.outlineVariant,
+          color: arcade && colors.brightness == Brightness.dark
+              ? const Color(0xFF464954)
+              : colors.outlineVariant,
           width: (arcade ? 1.4 : 0.7) * lift,
           style: lift == 0 ? BorderStyle.none : BorderStyle.solid,
         );
@@ -97,7 +101,8 @@ class SyncNavigation extends StatelessWidget {
                       shape: shell,
                       child: arcade
                           ? CustomPaint(
-                              painter: const ArcadeHalftone(),
+                              painter: ArcadeHalftone(
+                                  color: ArcadePalette.dots(colors)),
                               child: child,
                             )
                           : child,
@@ -159,7 +164,7 @@ class _NavTab extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final arcade = ArcadePalette.isActive(context);
-    final idle = arcade ? ArcadePalette.ivory : colors.onSurfaceVariant;
+    final idle = arcade ? colors.onSurface : colors.onSurfaceVariant;
     final activeLabel = arcade ? ArcadePalette.ink : colors.onSurface;
     final keyShape = arcade
         ? ArcadePalette.selectionShape

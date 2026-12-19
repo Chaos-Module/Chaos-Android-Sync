@@ -431,7 +431,7 @@ class _ToolTile extends StatelessWidget {
     if (arcade) {
       return PressScale(
         child: ArcadeFrame(
-          color: ArcadePalette.cabinet,
+          color: theme.brightness == Brightness.dark ? ArcadePalette.cabinet : theme.colorScheme.surfaceContainer,
           onTap: onTap,
           child: Row(
             children: [
@@ -450,7 +450,7 @@ class _ToolTile extends StatelessWidget {
                 child: Text(
                   title,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: ArcadePalette.ivory,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
               ),

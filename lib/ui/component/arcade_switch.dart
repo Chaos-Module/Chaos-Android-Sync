@@ -21,8 +21,16 @@ class ArcadeSwitch extends StatelessWidget {
     final duration = animationsEnabled(context)
         ? const Duration(milliseconds: 220)
         : Duration.zero;
-    final border = value ? ArcadePalette.yellow : const Color(0xFF676975);
-    final thumb = value ? ArcadePalette.yellow : const Color(0xFFA9ABB6);
+    final colors = Theme.of(context).colorScheme;
+    final light = colors.brightness == Brightness.light;
+    final border = light
+        ? (value ? const Color(0xFF8C7820) : colors.outlineVariant)
+        : (value ? ArcadePalette.yellow : const Color(0xFF676975));
+    final thumb = value
+        ? ArcadePalette.yellow
+        : light
+            ? colors.surfaceContainer
+            : const Color(0xFFA9ABB6);
     const rail = ArcadePalette.keyShape;
     final contrast = MediaQuery.highContrastOf(context);
     return Semantics(
@@ -46,10 +54,14 @@ class ArcadeSwitch extends StatelessWidget {
                   height: 26,
                   padding: const EdgeInsets.all(3),
                   decoration: ShapeDecoration(
-                    color: const Color(0xFF16171B),
+                    color: light
+                        ? (value
+                            ? colors.primaryContainer
+                            : colors.surfaceContainerHigh)
+                        : const Color(0xFF16171B),
                     shape: rail.copyWith(
                       side: BorderSide(
-                        color: contrast ? ArcadePalette.ivory : border,
+                        color: contrast ? colors.onSurface : border,
                       ),
                     ),
                   ),
@@ -64,7 +76,9 @@ class ArcadeSwitch extends StatelessWidget {
                             height: 3,
                             duration: duration,
                             color: value
-                                ? ArcadePalette.yellow
+                                ? (light
+                                    ? ArcadePalette.ink
+                                    : ArcadePalette.yellow)
                                 : const Color(0xFF3A3C46),
                           ),
                         ),

@@ -89,6 +89,22 @@ class _FileSession extends ChaosSession {
 }
 
 void main() {
+  testWidgets('街机浅色设置与底栏使用浅色表面，保留黄色选中态', (tester) async {
+    await _boot(tester, style: 'arcade');
+    await tester.tap(_appTab('设置'));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.text('浅色').first);
+    final colors = Theme.of(context).colorScheme;
+    expect(ArcadePalette.isActive(context), isTrue);
+    expect(colors.primary, ArcadePalette.yellow);
+    expect(ArcadePalette.rail(colors).computeLuminance(), greaterThan(0.65));
+    expect(colors.onSurface.computeLuminance(), lessThan(0.1));
+    for (final surface in tester.widgetList<Material>(find.byType(Material))) {
+      expect(surface.color, isNot(ArcadePalette.cabinet));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('设置可以选择街机主题，深色下仍可操作制作页', (tester) async {
     final prefs = await _boot(tester);
     await tester.tap(_appTab('设置'));

@@ -921,7 +921,7 @@ class _StatusBadge extends StatelessWidget {
       curve: Curves.easeOut,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: arcade ? ArcadePalette.cabinet : color.withValues(alpha: 0.12),
+        color: arcade ? ArcadePalette.rail(Theme.of(context).colorScheme) : color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(arcade ? 4 : 999),
       ),
       child: Row(
@@ -939,7 +939,7 @@ class _StatusBadge extends StatelessWidget {
               label,
               key: ValueKey<String>(label),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: arcade ? ArcadePalette.ivory : color,
+                color: arcade ? Theme.of(context).colorScheme.onSurface : color,
                 fontWeight: FontWeight.w600,
               ),
             ),

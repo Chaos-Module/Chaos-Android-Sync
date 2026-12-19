@@ -45,7 +45,10 @@ class Segmented<T extends Object> extends StatelessWidget {
         studio ? 40.0 : (height - inset * 2).clamp(36.0, double.infinity);
     final shape = arcade
         ? ArcadePalette.selectionShape.copyWith(
-            side: BorderSide(color: theme.colorScheme.outline),
+            side: BorderSide(
+                color: theme.brightness == Brightness.dark
+                    ? theme.colorScheme.outline
+                    : theme.colorScheme.outlineVariant),
           )
         : studio
             ? const StadiumBorder()
@@ -69,8 +72,9 @@ class Segmented<T extends Object> extends StatelessWidget {
                     BorderRadius.all(Radius.circular(PaperPalette.shapeXs)),
               );
     return Material(
-      color:
-          arcade ? ArcadePalette.cabinet : (studio ? tone.capsule : tone.field),
+      color: arcade
+          ? ArcadePalette.rail(theme.colorScheme)
+          : (studio ? tone.capsule : tone.field),
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -78,8 +82,10 @@ class Segmented<T extends Object> extends StatelessWidget {
         child: Stack(
           children: [
             if (arcade)
-              const Positioned.fill(
-                child: CustomPaint(painter: ArcadeHalftone()),
+              Positioned.fill(
+                child: CustomPaint(
+                    painter: ArcadeHalftone(
+                        color: ArcadePalette.dots(theme.colorScheme))),
               ),
             if (index >= 0)
               Positioned.fill(
@@ -135,7 +141,7 @@ class Segmented<T extends Object> extends StatelessWidget {
                                               ? theme.colorScheme.onPrimary
                                               : tone.onField)
                                           : (arcade
-                                              ? ArcadePalette.ivory
+                                              ? theme.colorScheme.onSurface
                                               : tone.muted),
                                       fontWeight: item.key == value
                                           ? FontWeight.w700

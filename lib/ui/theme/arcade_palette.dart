@@ -15,6 +15,13 @@ abstract final class ArcadePalette {
   static const blue = Color(0xFF9BB9FF);
   static const ink = Color(0xFF121318);
 
+  static Color rail(ColorScheme colors) => colors.brightness == Brightness.dark
+      ? cabinet
+      : colors.surfaceContainerHigh;
+  static Color dots(ColorScheme colors) => colors.brightness == Brightness.dark
+      ? const Color(0x20FFFFFF)
+      : const Color(0x100D141F);
+
   static const panelShape = BeveledRectangleBorder(
     borderRadius: BorderRadius.only(
       topLeft: Radius.circular(4),
@@ -47,15 +54,15 @@ abstract final class ArcadePalette {
   static ThemeData theme(Brightness brightness, {bool highContrast = false}) {
     final dark = brightness == Brightness.dark;
     final text = dark ? ivory : ink;
-    final field = dark ? const Color(0xFF101115) : const Color(0xFFECECF0);
-    final plate = dark ? const Color(0xFF1D1F26) : const Color(0xFFFAFAFD);
+    final field = dark ? const Color(0xFF101115) : const Color(0xFFF3F2ED);
+    final plate = dark ? const Color(0xFF1D1F26) : const Color(0xFFFFFEFB);
     final frame = dark ? const Color(0xFF666A77) : const Color(0xFF6A6E7B);
     final muted = highContrast
         ? text
         : dark
             ? const Color(0xFFB9BBC7)
-            : const Color(0xFF494D5B);
-    final groove = dark ? const Color(0xFF30323D) : const Color(0xFFE4E5EC);
+            : const Color(0xFF4D504E);
+    final groove = dark ? const Color(0xFF30323D) : const Color(0xFFEDEDE7);
     final scheme = ColorScheme(
       brightness: brightness,
       primary: yellow,
@@ -86,7 +93,7 @@ abstract final class ArcadePalette {
       surfaceContainerHigh: groove,
       surfaceContainerHighest: groove,
       outline: highContrast ? text : frame,
-      outlineVariant: dark ? const Color(0xFF41434E) : const Color(0xFFBEC0CE),
+      outlineVariant: dark ? const Color(0xFF41434E) : const Color(0xFFC9CAC2),
       inverseSurface: text,
       onInverseSurface: field,
     );

@@ -56,9 +56,13 @@ class ArcadeInstrument extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ColoredBox(
-            color: ArcadePalette.cabinet,
+            color: theme.brightness == Brightness.dark
+                ? ArcadePalette.cabinet
+                : Color.alphaBlend(accent.withValues(alpha: 0.24),
+                    theme.colorScheme.surfaceContainer),
             child: CustomPaint(
-              painter: const ArcadeHalftone(),
+              painter:
+                  ArcadeHalftone(color: ArcadePalette.dots(theme.colorScheme)),
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 12, 6),
                 child: Row(
@@ -71,7 +75,7 @@ class ArcadeInstrument extends StatelessWidget {
                         child: Text(
                           title,
                           style: theme.textTheme.labelLarge?.copyWith(
-                            color: ArcadePalette.ivory,
+                            color: theme.colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -88,7 +92,7 @@ class ArcadeInstrument extends StatelessWidget {
   }
 }
 
-/// Staggered ink dots for dark navigation and narrow section headers.
+/// Staggered ink dots for navigation and narrow section headers.
 class ArcadeHalftone extends CustomPainter {
   const ArcadeHalftone({this.color = const Color(0x20FFFFFF)});
 
