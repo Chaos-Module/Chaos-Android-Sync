@@ -7,6 +7,7 @@ import 'package:chaos_bandpack/chaos/session_scope.dart';
 import 'package:chaos_bandpack/protocol/cc_client.dart';
 import 'package:chaos_bandpack/protocol/ops.dart';
 import 'package:chaos_bandpack/ui/screen/device_screen.dart';
+import 'package:chaos_bandpack/ui/screen/files_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -163,6 +164,27 @@ Future<void> _boot(WidgetTester tester, _Session session) async {
 }
 
 void main() {
+  testWidgets('Cube 媒体从受限目录进入且没有写入入口', (tester) async {
+    final files = _Files()..listResult = (path) async => [CcEntry('offlinelog', true, 0, 0)];
+    final session = _Session(files, _Terminal())
+      ..cubeFeatures = 1
+      ..accessMask = CcPerm.read | CcPerm.mediaRead | CcPerm.write | CcPerm.deleteRename;
+    await tester.pumpWidget(MaterialApp(
+      home: SessionScope(session: session, child: const FilesScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(files.paths, ['/data']);
+    expect(find.byTooltip('上传文件'), findsNothing);
+    expect(find.byTooltip('新建文件夹'), findsNothing);
+    expect(find.byTooltip('更多'), findsNothing);
+    await tester.tap(find.text('上一级'));
+    await tester.pumpAndSettle();
+    expect(files.paths, ['/data']);
+    await tester.tap(find.text('offlinelog'));
+    await tester.pumpAndSettle();
+    expect(files.paths.last, '/data/offlinelog');
+  });
+
   testWidgets('Cube 仅模块授权不显示旧版终端、开发者、美化和通用文件入口', (tester) async {
     final session = _Session(_Files(), _Terminal())
       ..cubeFeatures = 1

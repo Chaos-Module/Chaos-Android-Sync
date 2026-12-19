@@ -25,6 +25,7 @@ abstract final class BeautySync {
     if (target != DeviceTarget.tenPro) {
       return '9 Pro 可以保存美化包，但暂不支持直传。可在制作页导出旧版投递表盘。';
     }
+    if (session.measuring) return '正在测速，请稍后再同步。';
     if (!session.isReady || session.releasing || session.delivery == null) {
       return '请先在设备页连接手环。';
     }

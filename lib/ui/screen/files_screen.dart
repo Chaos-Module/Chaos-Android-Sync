@@ -38,7 +38,9 @@ class FilesScreen extends StatefulWidget {
 
 class _FilesScreenState extends State<FilesScreen> {
   late final ChaosSession _session;
-  late String _path = widget.startPath;
+  late final FileEngine? _owner;
+  late final bool _captures;
+  late String _path;
   List<CcEntry>? _entries;
   bool _busy = false;
   String? _note;
@@ -49,14 +51,33 @@ class _FilesScreenState extends State<FilesScreen> {
   void initState() {
     super.initState();
     _session = SessionScope.read(context);
+    _owner = _session.engine;
+    _captures = _session.hello?.isCubeCore == true;
+    _path = _captures ? '/data' : widget.startPath;
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
-  FileEngine? get _engine => _session.isReady ? _session.engine : null;
+  // A picker can outlive a Bluetooth connection. Never apply a stale file
+  // action to a subsequently connected device.
+  FileEngine? get _engine {
+    if (!_session.isReady || _session.releasing || _session.measuring ||
+        !identical(_owner, _session.engine)) return null;
+    final access = _session.access;
+    final hello = _session.hello;
+    if (access == null || !access.granted || !access.allows(CcPerm.read) ||
+        (hello != null && !access.allowsFileBrowse(hello))) return null;
+    return _owner;
+  }
 
   Future<void> _run(Future<void> Function(FileEngine engine) job) async {
     final engine = _engine;
-    if (!mounted || engine == null || _busy) return;
+    if (!mounted || _busy) return;
+    if (engine == null) {
+      setState(() => _error = _session.measuring
+          ? '正在测速，请稍后再试。'
+          : '文件访问已结束，请重新连接并授权。');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -83,7 +104,7 @@ class _FilesScreenState extends State<FilesScreen> {
     if (err is CcException) {
       if (err.detail.isNotEmpty) return err.detail;
       return switch (err.status) {
-        CcStatus.access => '手环没给这个权限, 到 ChaosConnect 的 Android 端权限里打开。',
+        CcStatus.access => '手环未授权访问此路径。',
         CcStatus.notFound => '文件不存在, 可能刚被删掉。',
         CcStatus.exist => '目标已经存在。',
         CcStatus.noSpace => '手环空间不够。',
@@ -221,9 +242,10 @@ class _FilesScreenState extends State<FilesScreen> {
     final tone = ToneScope.of(context);
     final theme = Theme.of(context);
     final studio = StudioPalette.isActive(context);
-    final access = _session.access;
-    final bool canWrite = access?.allows(CcPerm.write) ?? false;
-    final bool canDelete = access?.allows(CcPerm.deleteRename) ?? false;
+    final access = SessionScope.of(context).access;
+    final available = _engine != null;
+    final canWrite = !_captures && available && access?.allows(CcPerm.write) == true;
+    final canDelete = !_captures && available && access?.allows(CcPerm.deleteRename) == true;
     final commandBar = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -251,7 +273,7 @@ class _FilesScreenState extends State<FilesScreen> {
           children: [
             AppButton(
               style: AppButtonStyle.plain,
-              onPressed: _busy || _path == '/' ? null : () => _open(_parent(_path)),
+              onPressed: _busy || !available || _path == (_captures ? '/data' : '/') ? null : () => _open(_parent(_path)),
               icon: const AppIcon(Icons.arrow_upward_rounded, size: 17),
               label: const Text('上一级'),
             ),
@@ -263,7 +285,7 @@ class _FilesScreenState extends State<FilesScreen> {
             ),
             AppButton(
               style: AppButtonStyle.plain,
-              onPressed: _busy ? null : _downloadFolder,
+              onPressed: _busy || !available ? null : _downloadFolder,
               icon: const AppIcon(AppIcons.download, size: 17),
               label: const Text('下载此目录'),
             ),
@@ -277,7 +299,7 @@ class _FilesScreenState extends State<FilesScreen> {
       title: '文件',
       subtitle: _session.connected?.name ?? '手环',
       leading: BackChevron(onTap: () => Navigator.of(context).maybePop()),
-      actions: <Widget>[
+      actions: _captures ? const <Widget>[] : <Widget>[
         IconButton(
           tooltip: '新建文件夹',
           onPressed: _busy || !canWrite ? null : _mkdir,
@@ -307,7 +329,7 @@ class _FilesScreenState extends State<FilesScreen> {
                 ? ActionFeedback.error(error)
                 : ActionFeedback.warning(error)),
           ),
-        if (!canWrite || !canDelete)
+        if (!_captures && (!canWrite || !canDelete))
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
@@ -320,7 +342,12 @@ class _FilesScreenState extends State<FilesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              if (_entries == null)
+              if (!available)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Text(_session.measuring ? '正在测速…' : '文件访问已结束'),
+                )
+              else if (_entries == null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Text(_busy ? '正在读取…' : '目录暂不可用', style: theme.textTheme.bodySmall),
@@ -493,7 +520,7 @@ class _FileRow extends StatelessWidget {
                 onPressed: busy ? null : onDownload,
                 icon: const AppIcon(AppIcons.download, size: 18),
               ),
-            if (studio && hasActions)
+            if (studio && (onRename != null || onDelete != null))
               IconButton(
                 tooltip: '更多',
                 onPressed: busy ? null : () => _showActions(context),
