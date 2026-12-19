@@ -58,8 +58,15 @@ class _DeviceScreenState extends State<DeviceScreen> {
   bool get _filesAllowed {
     final access = _session.access;
     final hello = _session.hello;
-    return access != null && access.granted &&
-        (hello == null ? access.allows(CcPerm.read) : access.allowsFileBrowse(hello));
+    if (access == null || !access.granted) return false;
+    if (hello == null) return access.allows(CcPerm.read);
+    // A Cube that exposes only the protected media tree still opens the file
+    // page at /data for screenshots and recordings. It must not be treated as
+    // a general file browser or gain write controls.
+    if (hello.isCubeCore && !hello.hasFileBrowse) {
+      return access.allows(CcPerm.mediaRead);
+    }
+    return access.allowsFileBrowse(hello);
   }
 
   String get _connectionLabel => _session.approvalStatus ?? '已连接';
@@ -487,10 +494,31 @@ class _DeviceScreenState extends State<DeviceScreen> {
                   subtitle: a.allows(CcPerm.write | CcPerm.deleteRename)
                       ? '可查看和投递' : a.allows(CcPerm.read) ? '仅查看' : '未授权',
                 ),
-                if (_session.hello?.hasFileBrowse == true)
+                if (_session.hello?.hasFileBrowse == true ||
+                    (_session.hello?.isCubeCore == true && a.allows(CcPerm.mediaRead)))
                   SettingRow(
                     title: '文件下载',
                     subtitle: _filesAllowed ? '已授予' : '未授权',
+                  ),
+                if (_session.hello?.hasFileBrowse == true)
+                  SettingRow(
+                    title: '文件上传',
+                    subtitle: a.allows(CcPerm.fileWrite) ? '已授予' : '未授权',
+                  ),
+                if (_session.hello?.hasFileBrowse == true)
+                  SettingRow(
+                    title: '文件修改',
+                    subtitle: a.allows(CcPerm.fileChange) ? '已授予' : '未授权',
+                  ),
+                if (_session.hello?.hasDelivery == true)
+                  SettingRow(
+                    title: '系统美化包',
+                    subtitle: a.allows(CcPerm.install) ? '已授予' : '未授权',
+                  ),
+                if (_session.hello?.hasNsH == true)
+                  SettingRow(
+                    title: '远程终端',
+                    subtitle: a.allows(CcPerm.nsh) ? '已授予' : '未授权',
                   ),
                 AppButton(
                   style: AppButtonStyle.plain,

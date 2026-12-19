@@ -67,10 +67,13 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     final access = _session.access;
     final hello = _session.hello;
-    if (access == null || !access.granted || !access.allows(CcPerm.read) ||
-        (hello != null && !access.allowsFileBrowse(hello))) {
+    if (access == null || !access.granted || !access.allows(CcPerm.read)) {
       return null;
     }
+    if (hello != null && hello.isCubeCore && !hello.hasFileBrowse) {
+      return _captures && access.allows(CcPerm.mediaRead) ? _owner : null;
+    }
+    if (hello != null && !access.allowsFileBrowse(hello)) return null;
     return _owner;
   }
 
