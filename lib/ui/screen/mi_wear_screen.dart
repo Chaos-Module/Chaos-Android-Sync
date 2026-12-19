@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,6 +15,18 @@ import '../component/paper_card.dart';
 import '../component/segmented.dart';
 
 const String miWearNativeInstallMarker = 'Chaos Mi Wear Native Install v1';
+
+/// Extract only an explicitly labelled 16-byte pairing key from a file the
+/// user selected. We never search another application's private storage and do
+/// not accept arbitrary 32-hex strings, which avoids mistaking a serial or
+/// checksum for an AuthKey.
+String? extractMiAuthKey(String content) {
+  final match = RegExp(
+    r'''(?:auth[_-]?key|encrypt[_-]?key|encryptkey)\s*["']?\s*[:=]\s*["']?(?:0x)?([0-9a-f]{32})''',
+    caseSensitive: false,
+  ).firstMatch(content);
+  return match?.group(1)?.toLowerCase();
+}
 
 class MiWearScreen extends StatefulWidget {
   const MiWearScreen({super.key});
@@ -217,6 +231,40 @@ class _MiWearScreenState extends State<MiWearScreen> {
     }
   }
 
+  Future<void> _importAuthKey() async {
+    if (_accountBusy || _active) return;
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const <String>['log', 'txt', 'json'],
+        withData: true,
+        allowMultiple: false,
+      );
+      if (picked == null || picked.files.isEmpty || !mounted) return;
+      final file = picked.files.single;
+      final bytes = file.bytes;
+      if (bytes == null) {
+        setState(() => _problem = '无法读取所选日志文件');
+        return;
+      }
+      if (bytes.length > 8 * 1024 * 1024) {
+        setState(() => _problem = '日志文件过大，请选择导出的设备日志');
+        return;
+      }
+      final key = extractMiAuthKey(utf8.decode(bytes, allowMalformed: true));
+      if (key == null) {
+        setState(() => _problem = '所选日志没有找到带标签的 AuthKey');
+        return;
+      }
+      setState(() {
+        _key.text = key;
+        _problem = '已从所选日志提取 AuthKey，仅用于本次连接';
+      });
+    } on Exception catch (error) {
+      if (mounted) setState(() => _problem = '读取日志失败：$error');
+    }
+  }
+
   Future<void> _install() async {
     if (!_eligible) return;
     final token = _token;
@@ -320,6 +368,12 @@ class _MiWearScreenState extends State<MiWearScreen> {
                 onSubmitted: busy ? null : (_) => _connect()),
             const SizedBox(height: 12),
             const Text('使用已绑定手环的 AuthKey，仅用于本次连接。'),
+            const SizedBox(height: 8),
+            AppButton(
+              style: AppButtonStyle.plain,
+              onPressed: busy ? null : _importAuthKey,
+              label: const Text('从已导出的设备日志导入'),
+            ),
             const SizedBox(height: 16),
             AppButton(
                 onPressed: busy ? null : _connect, label: const Text('验证并连接')),

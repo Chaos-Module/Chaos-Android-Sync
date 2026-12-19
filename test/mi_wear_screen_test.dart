@@ -16,6 +16,21 @@ class Paired extends ChaosSession {
 }
 
 void main() {
+  test('只从带标签的日志字段提取 AuthKey', () {
+    expect(
+      extractMiAuthKey('serial=00112233445566778899aabbccddeeff'),
+      isNull,
+    );
+    expect(
+      extractMiAuthKey('"encrypt_key": "0xAABBCCDDEEFF00112233445566778899"'),
+      'aabbccddeeff00112233445566778899',
+    );
+    expect(
+      extractMiAuthKey('Auth-Key=11223344556677889900aabbccddeeff'),
+      '11223344556677889900aabbccddeeff',
+    );
+  });
+
   const channel = MethodChannel('com.chaosstudio.sync/miwear');
   const codec = StandardMethodCodec();
   for (final ok in [true, false]) {
