@@ -297,11 +297,12 @@ class _ArcadeMasthead extends StatelessWidget {
     final theme = Theme.of(context);
     final session = SessionScope.of(context);
     final status = session.isReady
-        ? session.connected?.name ?? '已连接'
+        ? session.approvalStatus ?? session.connected?.name ?? '已连接'
         : session.isConnecting
             ? '正在连接'
             : '未连接';
-    final signal = session.isReady ? ArcadePalette.mint : ArcadePalette.yellow;
+    final signal = session.isReady && session.approvalStatus == null
+        ? ArcadePalette.mint : ArcadePalette.yellow;
     return Stack(
       key: const ValueKey('arcade-home-masthead'),
       children: [

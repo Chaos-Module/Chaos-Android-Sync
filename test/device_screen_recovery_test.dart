@@ -191,6 +191,7 @@ void main() {
       ..accessMask = CcPerm.read;
     await _boot(tester, session);
     expect(find.text('仅查看'), findsOneWidget);
+    expect(find.text('重新连接并更改权限'), findsOneWidget);
     expect(find.text('管理模块'), findsOneWidget);
     expect(find.text('连接测速'), findsOneWidget);
     expect(find.text('打开文件管理'), findsNothing);
@@ -218,6 +219,7 @@ void main() {
     expect(find.text('打开文件管理'), findsNothing);
     expect(find.text('连接测速'), findsNothing);
     expect(find.text('重新连接并授权'), findsOneWidget);
+    expect(session.approvalStatus, '手环已拒绝');
   });
 
   testWidgets('模块入口刷新权限并提示手环确认', (tester) async {

@@ -62,17 +62,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
         (hello == null ? access.allows(CcPerm.read) : access.allowsFileBrowse(hello));
   }
 
-  String get _connectionLabel {
-    final access = _session.access;
-    if (access == null) return '已连接';
-    if (access.granted) return '已连接';
-    return switch (access.authState) {
-      1 => '等待手环确认…',
-      3 => '手环已拒绝',
-      4 => '确认超时',
-      _ => '尚未授权',
-    };
-  }
+  String get _connectionLabel => _session.approvalStatus ?? '已连接';
+
   /// 这一次进页面后有没有真的搜过。用来区分"还没搜"和"搜了但附近没有"。
   bool _searched = false;
 
@@ -501,6 +492,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
                     title: '文件下载',
                     subtitle: _filesAllowed ? '已授予' : '未授权',
                   ),
+                AppButton(
+                  style: AppButtonStyle.plain,
+                  onPressed: _busy || _session.releasing ? null : _reauthorize,
+                  label: const Text('重新连接并更改权限'),
+                ),
               ],
             ] else ...[
               SettingRow(

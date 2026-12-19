@@ -97,6 +97,19 @@ class ChaosSession extends ChangeNotifier {
   NshClient? get nsh => _nsh;
   CcHello? get hello => _hello;
   CcAccess? get access => _access;
+  /// Bluetooth and HELLO can finish before the user decides on the watch.
+  String? get approvalStatus {
+    final a = access;
+    if (!isReady || a?.granted == true) return null;
+    if (a == null) return hello?.isCubeCore == true ? '正在读取权限…' : null;
+    return switch (a.authState) {
+      1 => '等待手环确认…',
+      3 => '手环已拒绝',
+      4 => '确认超时',
+      _ => '尚未授权',
+    };
+  }
+
   CcPing? get ping => _ping;
   bool get developerMode => _confirmedDevMode ?? _ping?.devMode ?? _hello?.devMode ?? false;
   bool get isReady => _state == LinkState.ready;
