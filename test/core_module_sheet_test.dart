@@ -131,6 +131,14 @@ void main() {
           },
         ));
     expect(reads, 1);
+    final viewport = tester.getRect(find.byKey(const ValueKey('module-list')));
+    final close = tester.getRect(find.byTooltip('关闭'));
+    expect(viewport.top - close.bottom, greaterThanOrEqualTo(12));
+    for (final label in ['启用所选', '停用所选']) {
+      final button = find.ancestor(of: find.text(label),
+          matching: find.byWidgetPredicate((w) => w is ButtonStyleButton));
+      expect(tester.getTopLeft(button).dy - viewport.bottom, greaterThanOrEqualTo(20));
+    }
     await tester.tap(find.byTooltip('移除导入包'));
     await tester.pumpAndSettle();
     expect(removed, isFalse);

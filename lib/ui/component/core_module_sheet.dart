@@ -382,6 +382,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
                   if (_progress case final progress?) ...[
                     LinearProgressIndicator(value: progress.fraction),
                     const SizedBox(height: 8),
@@ -396,6 +397,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                   ],
                   Expanded(
                     child: ListView(
+                      key: const ValueKey("module-list"),
+                      padding: EdgeInsets.zero,
                       children: [
                         if (_summary case final summary?)
                           FeedbackBanner(summary),
@@ -414,6 +417,12 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                       ],
                     ),
                   ),
+                  if (!widget.readOnly ||
+                      (_running && _currentModule != null)) ...[
+                    const SizedBox(height: 10),
+                    Divider(height: 1, color: theme.colorScheme.outlineVariant),
+                    const SizedBox(height: 14),
+                  ],
                   if (_running && _currentModule != null)
                     AppButton(
                       style: AppButtonStyle.secondary,
@@ -423,7 +432,9 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                     )
                   else if (!widget.readOnly)
                     Wrap(
-                      spacing: 8,
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
                       children: [
                         AppButton(
                           onPressed: available &&
@@ -502,11 +513,13 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         key: ValueKey(id),
         checked: widget.readOnly ? null : selected,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.only(bottom: 10),
           child: Material(
             color: selected
                 ? theme.colorScheme.primary.withValues(alpha: 0.12)
-                : theme.colorScheme.surfaceContainerHigh,
+                : arcade && theme.brightness == Brightness.light
+                    ? theme.colorScheme.surfaceContainerLow
+                    : theme.colorScheme.surfaceContainerHigh,
             shape: arcade
                 ? ArcadePalette.keyShape.copyWith(
                     side: BorderSide(color: theme.colorScheme.outlineVariant),
