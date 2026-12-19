@@ -8,9 +8,7 @@ import java.util.Arrays;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 import org.bouncycastle.crypto.InvalidCipherTextException;
-import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.bouncycastle.crypto.engines.AESEngine;
-import org.bouncycastle.crypto.generators.HKDFBytesGenerator;
 import org.bouncycastle.crypto.modes.CCMBlockCipher;
 import org.bouncycastle.crypto.params.*;
 
@@ -34,9 +32,20 @@ final class MiSessionKeys implements AutoCloseable {
         byte[] material = new byte[64];
         byte[] salt = join(challenge,peer);
         try {
-            HKDFBytesGenerator hkdf = new HKDFBytesGenerator(new SHA256Digest());
-            hkdf.init(new HKDFParameters(owner,salt,"miwear-auth".getBytes(StandardCharsets.US_ASCII)));
-            hkdf.generateBytes(material,0,material.length);
+            // MiWear's KDF is HMAC-SHA256 based. It is HKDF-shaped, but its
+            // extract key is phoneNonce || deviceNonce and its expand input
+            // is the literal tag plus a one-byte counter.
+            byte[] hmacKey = mac(salt,owner);
+            byte[] previous = new byte[0];
+            int offset = 0;
+            for (int counter = 1; counter <= 3 && offset < material.length; counter++) {
+                previous = mac(hmacKey,join(previous,"miwear-auth".getBytes(StandardCharsets.US_ASCII),new byte[]{(byte)counter}));
+                int count = Math.min(previous.length,material.length-offset);
+                System.arraycopy(previous,0,material,offset,count);
+                offset += count;
+            }
+            Arrays.fill(hmacKey,(byte)0);
+            Arrays.fill(previous,(byte)0);
             System.arraycopy(material,0,rx,0,16);
             if (!MessageDigest.isEqual(signature,mac(rx,join(peer,challenge))))
                 throw new SecurityException("AuthKey 与手环不匹配");

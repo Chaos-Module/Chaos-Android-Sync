@@ -21,6 +21,18 @@ public final class MiWearTest {
         c.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(key,"AES"),new IvParameterSpec(key));
         return c.doFinal(data);
     }
+    static byte[] kdf(byte[] key, byte[] phone, byte[] watch) throws Exception {
+        byte[] hmacKey = mac(join(phone,watch),key);
+        byte[] out = new byte[64], previous = new byte[0];
+        int offset = 0;
+        for (int counter=1; counter<=3 && offset<out.length; counter++) {
+            previous = mac(hmacKey,join(previous,"miwear-auth".getBytes(),new byte[]{(byte)counter}));
+            int count = Math.min(previous.length,out.length-offset);
+            System.arraycopy(previous,0,out,offset,count);
+            offset += count;
+        }
+        return out;
+    }
     static byte[] identity(String serial, String fw, String model, String product) {
         return join(text(1,serial),text(2,fw),text(4,model),text(5,product));
     }
@@ -67,8 +79,7 @@ public final class MiWearTest {
             byte[] nonce = app.nested(3).nested(30).required(1);
             byte[] peer = new byte[16];
             Arrays.fill(peer,(byte)42);
-            byte[] prk = mac(join(nonce,peer),fixture);
-            byte[] secrets = mac(prk,join("miwear-auth".getBytes(),new byte[]{1}));
+            byte[] secrets = kdf(fixture,nonce,peer);
             byte[] rx = Arrays.copyOf(secrets,16), tx = Arrays.copyOfRange(secrets,16,32);
             byte[] signature = mac(rx,join(peer,nonce));
             if (mode.equals("wrongKey")) signature[0] ^= 1;
