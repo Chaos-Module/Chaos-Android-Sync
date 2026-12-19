@@ -53,6 +53,82 @@ Future<void> open(WidgetTester tester, CoreModuleSheet sheet) async {
 }
 
 void main() {
+  testWidgets('未匹配的 Cube 仍可从手环恢复，能按名称搜索并区分已安装', (tester) async {
+    var restored = '';
+    await open(tester, CoreModuleSheet(
+      modules: const [],
+      watchIds: const {'brightness', 'feature_pack'},
+      names: const {'brightness': '亮度'},
+      compatibleIds: const {},
+      canContinue: () => true,
+      status: (_) async => throw StateError('unexpected individual read'),
+      batchStatus: () async => {'brightness': CoreModuleState.disabled, 'feature_pack': CoreModuleState.active},
+      enable: (_, __) async => throw StateError('must not send mismatched bytes'),
+      restoreCube: (id) async {
+        restored = id;
+        return const CoreModuleReply(CoreModuleState.active, '');
+      },
+      disable: (_) async => throw StateError('unexpected removal'),
+    ));
+    await tester.tap(find.text('可安装'));
+    await tester.pumpAndSettle();
+    expect(find.text('功能扩展包'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('install-brightness')));
+    await tester.pumpAndSettle();
+    expect(restored, 'brightness');
+    expect(find.text('已安装 1 项。'), findsOneWidget);
+    expect(find.text('暂无可安装模块'), findsOneWidget);
+    await tester.tap(find.text('已安装'));
+    await tester.pumpAndSettle();
+    expect(find.text('亮度'), findsOneWidget);
+    await tester.tap(find.byTooltip('搜索模块'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), '亮');
+    await tester.pumpAndSettle();
+    expect(find.text('亮度'), findsOneWidget);
+    expect(find.text('功能扩展包'), findsNothing);
+    await tester.enterText(find.byType(EditableText), 'BRIGHT');
+    await tester.pumpAndSettle();
+    expect(find.text('亮度'), findsOneWidget);
+  });
+
+  testWidgets('Cube 批量安装，取消移除不发请求，确认后移除并恢复安装入口', (tester) async {
+    final ids = modules.map((m) => m.id).toSet();
+    final installed = <String>{};
+    await open(tester, CoreModuleSheet(
+      modules: modules, watchIds: ids, compatibleIds: ids,
+      canContinue: () => true,
+      status: (_) async => throw StateError('unexpected individual read'),
+      batchStatus: () async => {for (final id in ids) id: CoreModuleState.disabled},
+      enable: (m, _) async {
+        installed.add(m.id);
+        return const CoreModuleReply(CoreModuleState.active, '');
+      },
+      restoreCube: (_) async => throw StateError('unexpected fallback'),
+      disable: (id) async {
+        installed.remove(id);
+        return const CoreModuleReply(CoreModuleState.disabled, '');
+      },
+    ));
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+    for (final id in ids) { await tap(find.byKey(ValueKey(id))); }
+    await tap(find.text('安装 2 项'));
+    expect(installed, ids);
+    for (final id in ids) { await tap(find.byKey(ValueKey(id))); }
+    await tap(find.text('移除 2 项'));
+    await tap(find.text('取消'));
+    expect(installed, ids);
+    await tap(find.text('移除 2 项'));
+    await tap(find.text('移除'));
+    expect(installed, isEmpty);
+    expect(find.text('已移除 2 项。'), findsOneWidget);
+    expect(find.text('未安装'), findsNWidgets(2));
+  });
+
   testWidgets('只读授权可以刷新模块状态，隐藏投递操作', (tester) async {
     var reads = 0;
     await open(tester, CoreModuleSheet(

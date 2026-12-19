@@ -6,8 +6,8 @@ import 'imported_core_module.dart';
 abstract final class OfficialCoreModules {
   static const _directory = 'assets/core_modules';
 
-  static Future<Map<String, CoreModuleArtifact>> load(
-      WatchModuleCatalog? watch) async {
+  static Future<Map<String, CoreModuleArtifact>> load(WatchModuleCatalog? watch,
+      {Map<String, String>? names}) async {
     if (watch?.cube != true) {
       return CoreModuleCatalog.fromBuildReport(
         await rootBundle.loadString('$_directory/build-report.json'),
@@ -22,6 +22,11 @@ abstract final class OfficialCoreModules {
       final module = ImportedCoreModule.decode(
               data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes))
           .artifact;
+      // A local title is useful for the watch's own copy. Never use its
+      // version or bytes unless the complete target and digest match.
+      if (module.target == watch.target && module.apSha256 == watch.apSha256) {
+        names?[module.id] = module.name;
+      }
       if (watch.approves(module)) modules[module.id] = module;
     }
     return modules;

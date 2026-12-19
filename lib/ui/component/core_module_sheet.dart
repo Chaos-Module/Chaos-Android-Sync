@@ -10,6 +10,9 @@ import 'app_controls.dart';
 import 'app_icons.dart';
 import 'feedback_banner.dart';
 import 'resizable_plugin_drawer.dart';
+import 'segmented.dart';
+
+enum _Filter { all, installed, available }
 
 typedef ModuleProgress = ({String label, double? fraction});
 typedef ModuleImport = ({
@@ -27,6 +30,8 @@ class CoreModuleSheet extends StatefulWidget {
     required this.status,
     required this.enable,
     required this.disable,
+    this.names = const {},
+    this.restoreCube,
     this.importModules,
     this.batchStatus,
     this.importedIds = const {},
@@ -36,6 +41,8 @@ class CoreModuleSheet extends StatefulWidget {
 
   final List<CoreModuleArtifact> modules;
   final Set<String> watchIds;
+  final Map<String, String> names;
+  final Future<CoreModuleReply> Function(String id)? restoreCube;
   final Set<String> compatibleIds;
   final bool Function() canContinue;
   final Future<CoreModuleReply> Function(String id) status;
@@ -71,18 +78,51 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   ModuleProgress? _progress;
   ActionFeedback? _summary;
 
-  List<String> get _visibleIds => widget.readOnly
-      ? widget.watchIds.toList()
-      : [
-          ..._modules.keys,
-          for (final id in widget.watchIds)
-            if (!_modules.containsKey(id) &&
-                (_canDisable(id) ||
-                    detachedCubeIds.contains(id) ||
-                    _states[id] == CoreModuleState.restartRequired ||
-                    _results.containsKey(id)))
-              id,
-        ];
+  bool get _cube => widget.restoreCube != null;
+  _Filter _filter = _Filter.all;
+  String? _query;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool _missing(String id) =>
+      _states[id] == CoreModuleState.disabled ||
+      _states[id] == CoreModuleState.deliveryRequired;
+
+  List<String> get _visibleIds {
+    if (_cube) {
+      return {...widget.watchIds, if (!widget.readOnly) ..._modules.keys}
+          .where((id) {
+        final query = _query?.trim().toLowerCase();
+        if (query != null) {
+          return _name(id).toLowerCase().contains(query) || id.contains(query);
+        }
+        if (_results.containsKey(id) && _states[id] == null) return true;
+        return switch (_filter) {
+          _Filter.all => true,
+          _Filter.available => _missing(id) && !detachedCubeIds.contains(id),
+          _Filter.installed => _states.containsKey(id) &&
+              !_missing(id) &&
+              _states[id] != CoreModuleState.statusUnavailable,
+        };
+      }).toList();
+    }
+    if (widget.readOnly) return widget.watchIds.toList();
+    return [
+      ..._modules.keys,
+      for (final id in widget.watchIds)
+        if (!_modules.containsKey(id) &&
+            (_canDisable(id) ||
+                detachedCubeIds.contains(id) ||
+                _states[id] == CoreModuleState.restartRequired ||
+                _results.containsKey(id)))
+          id,
+    ];
+  }
 
   @override
   void initState() {
@@ -95,7 +135,9 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   String _name(String id) {
     if (id == 'file_management') return '文件管理';
     if (id == 'feature_pack') return '功能扩展包';
-    if (widget.watchIds.contains(id) && !_compatibleIds.contains(id)) return id;
+    if (widget.watchIds.contains(id) && !_compatibleIds.contains(id)) {
+      return widget.names[id] ?? id;
+    }
     return _modules[id]?.name ?? id;
   }
 
@@ -149,8 +191,9 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     final confirmed = await showAppConfirmation(
       context: context,
       title: '移除「${module.name}」',
-      message:
-          matchesWatch ? '确认手环部署文件已清理，再移除手机保存的模块包。' : '移除手机保存的模块包。以后可重新导入。',
+      message: !_cube && matchesWatch
+          ? '确认手环部署文件已清理，再移除手机保存的模块包。'
+          : '仅删除手机保存的安装包。以后可重新导入。',
       action: '移除',
       destructive: true,
     );
@@ -191,6 +234,11 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         return;
       }
       setState(() {
+        if (imported.modules.isNotEmpty) {
+          _filter = _Filter.all;
+          _query = null;
+          _selected.clear();
+        }
         _summary = imported.problems.isEmpty
             ? ActionFeedback.success('已导入 ${imported.modules.length} 项。')
             : ActionFeedback.warning([
@@ -219,9 +267,11 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
   bool _canEnable(String id) =>
       !widget.readOnly &&
       !detachedCubeIds.contains(id) &&
-      _compatibleIds.contains(id) &&
-      (_states[id] == CoreModuleState.disabled ||
-          _states[id] == CoreModuleState.inactiveWithFiles);
+      (_compatibleIds.contains(id) ||
+          (_cube &&
+              widget.watchIds.contains(id) &&
+              _states[id] != CoreModuleState.deliveryRequired)) &&
+      (_missing(id) || _states[id] == CoreModuleState.inactiveWithFiles);
 
   bool _canDisable(String id) =>
       !widget.readOnly &&
@@ -237,6 +287,22 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         _ => false,
       });
 
+  Future<void> _remove(List<String> ids) async {
+    if (_cube) {
+      final confirmed = await showAppConfirmation(
+        context: context,
+        title: ids.length == 1
+            ? '移除「${_name(ids.single)}」？'
+            : '移除 ${ids.length} 个模块？',
+        message: '从手环移除模块文件，保留设置和业务数据。',
+        action: '移除',
+        destructive: true,
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    await _run(ids, enable: false);
+  }
+
   Future<void> _run(List<String> ids, {bool? enable}) async {
     if (_running ||
         ids.isEmpty ||
@@ -247,20 +313,28 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       _stop = false;
       if (enable != null || !_importing) _summary = null;
     });
+    final installing = _cube && ids.every(_missing);
     var processed = 0;
     var succeeded = 0;
     for (final id in ids) {
       if (!mounted || _stop || !widget.canContinue()) break;
       setState(() {
         _currentModule = '${processed + 1}/${ids.length} · ${_name(id)}';
-        _progress =
-            (label: enable == false ? '正在停用并清理' : '正在读取手环状态', fraction: null);
+        _progress = (
+          label: enable == false
+              ? (_cube ? '正在从手环移除' : '正在停用并清理')
+              : enable == true && _cube
+                  ? '正在检查手环副本'
+                  : '正在读取手环状态',
+          fraction: null
+        );
         _results.remove(id);
       });
       try {
         final reply = await switch (enable) {
           null => widget.status(id),
           false => widget.disable(id),
+          true when !_compatibleIds.contains(id) => widget.restoreCube!(id),
           true => widget.enable(_modules[id]!, (progress) {
               if (mounted && widget.canContinue()) {
                 setState(() => _progress = progress);
@@ -268,7 +342,16 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
             }),
         };
         if (!mounted || !widget.canContinue()) break;
-        final feedback = _feedback(reply.state);
+        final expected = switch (enable) {
+          true => reply.state == CoreModuleState.active ||
+              reply.state == CoreModuleState.alreadyActive,
+          false => reply.state == CoreModuleState.disabled,
+          null => true,
+        };
+        final result = _feedback(reply.state);
+        final feedback = !expected && result.kind == FeedbackKind.success
+            ? const ActionFeedback.warning('手环状态尚未更新，请刷新。')
+            : result;
         if (feedback.kind == FeedbackKind.success) succeeded++;
         setState(() {
           _states[id] = reply.state;
@@ -278,7 +361,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
               reply.state != CoreModuleState.alreadyActive) {
             _diagnostics.remove(id);
           }
-          if ((enable != null &&
+          if ((!_cube &&
+                  enable != null &&
                   (_modules.containsKey(id) ||
                       reply.state != CoreModuleState.disabled)) ||
               feedback.kind == FeedbackKind.error ||
@@ -298,7 +382,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
           _results[id] = switch (error) {
             TimeoutException() ||
             CcRequestTimeout() =>
-              const ActionFeedback.warning('手环尚未确认结果，请刷新状态。'),
+              const ActionFeedback.warning('请保持手环亮屏，再刷新状态。'),
             _ => ActionFeedback.error(CoreModuleDelivery.readableError(error)),
           };
         });
@@ -313,7 +397,8 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
       if (!widget.canContinue()) {
         _summary = const ActionFeedback.warning('连接已断开，重新连接后可查询模块状态。');
       } else if (enable != null) {
-        final action = enable ? '启用' : '停用';
+        final action =
+            enable ? (installing ? '安装' : '启用') : (_cube ? '移除' : '停用');
         final remaining = ids.length - processed;
         final parts = [
           if (succeeded > 0) '已$action $succeeded 项',
@@ -336,7 +421,9 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
 
   Widget _contents(BuildContext context, Widget handle) {
     final available = widget.canContinue();
+    final visible = _visibleIds;
     final enable = _selected.where(_canEnable).toList();
+    final installLabel = _cube && enable.every(_missing) ? '安装' : '启用';
     final disable = _selected.where(_canDisable).toList();
     final theme = Theme.of(context);
     final studio = StudioPalette.isActive(context);
@@ -354,9 +441,45 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                   Row(
                     children: [
                       Expanded(
-                          child: Text(widget.readOnly ? '模块状态' : 'Core 模块',
-                              style: theme.textTheme.titleLarge)),
-                      if (!widget.readOnly && widget.importModules != null)
+                        child: _query == null
+                            ? Text(
+                                widget.readOnly
+                                    ? '模块状态'
+                                    : _cube
+                                        ? '模块管理'
+                                        : 'Core 模块',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge)
+                            : AppTextField(
+                                controller: _search,
+                                autofocus: true,
+                                enabled: !_running,
+                                decoration:
+                                    const InputDecoration(hintText: '搜索模块'),
+                                onChanged: (value) => setState(() {
+                                  _query = value;
+                                  _selected.clear();
+                                }),
+                              ),
+                      ),
+                      if (_cube)
+                        IconButton(
+                          tooltip: _query == null ? '搜索模块' : '退出搜索',
+                          icon: AppIcon(
+                              _query == null ? Icons.search : Icons.arrow_back),
+                          onPressed: _running || _importing
+                              ? null
+                              : () => setState(() {
+                                    _search.clear();
+                                    _query = _query == null ? '' : null;
+                                    _selected.clear();
+                                    _filter = _Filter.all;
+                                  }),
+                        ),
+                      if (_query == null &&
+                          !widget.readOnly &&
+                          widget.importModules != null)
                         IconButton(
                           tooltip: '导入模块包',
                           onPressed: _running || _importing || !available
@@ -364,17 +487,18 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                               : _import,
                           icon: const AppIcon(Icons.file_open_outlined),
                         ),
-                      IconButton(
-                        tooltip: '刷新模块状态',
-                        onPressed: _running ||
-                                _importing ||
-                                !available ||
-                                widget.watchIds.isEmpty
-                            ? null
-                            : () => _refresh(widget.watchIds.toList()),
-                        icon:
-                            AppIcon(studio ? AppIcons.refresh : Icons.refresh),
-                      ),
+                      if (_query == null)
+                        IconButton(
+                          tooltip: '刷新模块状态',
+                          onPressed: _running ||
+                                  _importing ||
+                                  !available ||
+                                  widget.watchIds.isEmpty
+                              ? null
+                              : () => _refresh(widget.watchIds.toList()),
+                          icon: AppIcon(
+                              studio ? AppIcons.refresh : Icons.refresh),
+                        ),
                       AppCloseButton(
                         onPressed: _running || _importing
                             ? null
@@ -383,6 +507,24 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  if (_cube && _query == null && !_running) ...[
+                    Segmented<_Filter>(
+                      value: _filter,
+                      items: const {
+                        _Filter.all: '全部',
+                        _Filter.installed: '已安装',
+                        _Filter.available: '可安装',
+                      },
+                      onChanged: (filter) => setState(() {
+                        if (filter != _filter) {
+                          _selected.clear();
+                          _summary = null;
+                          _filter = filter;
+                        }
+                      }),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (_progress case final progress?) ...[
                     LinearProgressIndicator(value: progress.fraction),
                     const SizedBox(height: 8),
@@ -402,9 +544,14 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                       children: [
                         if (_summary case final summary?)
                           FeedbackBanner(summary),
-                        if (widget.readOnly && widget.watchIds.isEmpty)
-                          const ListTile(title: Text('暂无模块')),
-                        for (final id in _visibleIds) ...[
+                        if (visible.isEmpty && !_running)
+                          ListTile(
+                              title: Text(_query != null
+                                  ? '没有匹配的模块'
+                                  : _filter == _Filter.available
+                                      ? '暂无可安装模块'
+                                      : '暂无模块')),
+                        for (final id in visible) ...[
                           _tile(id, available),
                           if (_results[id] case final result?)
                             FeedbackBanner(result),
@@ -417,7 +564,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                       ],
                     ),
                   ),
-                  if (!widget.readOnly ||
+                  if ((!widget.readOnly && (!_cube || _selected.isNotEmpty)) ||
                       (_running && _currentModule != null)) ...[
                     const SizedBox(height: 10),
                     Divider(height: 1, color: theme.colorScheme.outlineVariant),
@@ -430,35 +577,37 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
                           _stop ? null : () => setState(() => _stop = true),
                       label: Text(_stop ? '当前项结束后停止' : '完成当前项后停止'),
                     )
-                  else if (!widget.readOnly)
+                  else if (!widget.readOnly && (!_cube || _selected.isNotEmpty))
                     Wrap(
                       spacing: 12,
                       runSpacing: 8,
                       alignment: WrapAlignment.center,
                       children: [
-                        AppButton(
-                          onPressed: available &&
-                                  !_running &&
-                                  !_importing &&
-                                  enable.isNotEmpty
-                              ? () => _run(enable, enable: true)
-                              : null,
-                          label: Text(enable.isEmpty
-                              ? '启用所选'
-                              : '启用 ${enable.length} 项'),
-                        ),
-                        AppButton(
-                          style: AppButtonStyle.secondary,
-                          onPressed: available &&
-                                  !_running &&
-                                  !_importing &&
-                                  disable.isNotEmpty
-                              ? () => _run(disable, enable: false)
-                              : null,
-                          label: Text(disable.isEmpty
-                              ? '停用所选'
-                              : '停用 ${disable.length} 项'),
-                        ),
+                        if (!_cube || enable.isNotEmpty)
+                          AppButton(
+                            onPressed: available &&
+                                    !_running &&
+                                    !_importing &&
+                                    enable.isNotEmpty
+                                ? () => _run(enable, enable: true)
+                                : null,
+                            label: Text(enable.isEmpty
+                                ? '启用所选'
+                                : '$installLabel ${enable.length} 项'),
+                          ),
+                        if (!_cube || disable.isNotEmpty)
+                          AppButton(
+                            style: AppButtonStyle.secondary,
+                            onPressed: available &&
+                                    !_running &&
+                                    !_importing &&
+                                    disable.isNotEmpty
+                                ? () => _remove(disable)
+                                : null,
+                            label: Text(disable.isEmpty
+                                ? '停用所选'
+                                : '${_cube ? '移除' : '停用'} ${disable.length} 项'),
+                          ),
                       ],
                     ),
                 ],
@@ -488,7 +637,11 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     }
     final description = [
       approved ? _statusLabel(state) : '更新手环或同步器后可用',
-      if (!widget.readOnly && approved && !compatible) '手机没有匹配的模块包',
+      if (!widget.readOnly &&
+          approved &&
+          !compatible &&
+          (!_cube || state == CoreModuleState.disabled))
+        _cube ? '尝试从手环恢复' : '手机没有匹配的模块包',
     ].join(' · ');
     final title = Text(version == null || version.isEmpty
         ? _name(id)
@@ -570,6 +723,66 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
 
   Widget? _rowAction(String id, CoreModuleArtifact? module,
       CoreModuleState? state, bool compatible) {
+    if (_cube &&
+        state == CoreModuleState.deliveryRequired &&
+        !compatible &&
+        widget.importModules != null) {
+      return AppButton(
+          style: AppButtonStyle.plain,
+          onPressed: _import,
+          label: const Text('导入'));
+    }
+    if (_cube && _canEnable(id) && !_importedIds.contains(id)) {
+      return AppButton(
+        key: ValueKey('install-$id'),
+        style: AppButtonStyle.plain,
+        onPressed: () {
+          FocusScope.of(context).unfocus();
+          _run([id], enable: true);
+        },
+        label: Text(!_missing(id)
+            ? '启用'
+            : compatible
+                ? '安装'
+                : '恢复'),
+      );
+    }
+    if (_cube && (_canDisable(id) || _canEnable(id))) {
+      return IconButton(
+        tooltip: '模块操作',
+        icon: const AppIcon(Icons.more_horiz),
+        onPressed: () async {
+          final choice = await showAppActionSheet<String>(
+            context,
+            title: _name(id),
+            items: [
+              if (_canEnable(id))
+                AppActionSheetItem('enable', _missing(id) ? '安装' : '启用'),
+              if (_canDisable(id)) ...const [
+                AppActionSheetItem('details', '模块诊断'),
+                AppActionSheetItem('remove', '从手环移除', destructive: true),
+              ],
+              if (module != null &&
+                  _importedIds.contains(id) &&
+                  widget.removeImport != null &&
+                  _missing(id))
+                const AppActionSheetItem('forget', '移除导入包', destructive: true),
+            ],
+          );
+          if (!mounted || !widget.canContinue()) return;
+          switch (choice) {
+            case 'enable':
+              await _run([id], enable: true);
+            case 'details':
+              await _run([id]);
+            case 'remove':
+              await _remove([id]);
+            case 'forget':
+              await _forget(module!);
+          }
+        },
+      );
+    }
     if (state == CoreModuleState.active && !_diagnostics.containsKey(id)) {
       return IconButton(
         tooltip: '读取模块诊断',
@@ -590,13 +803,15 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     return null;
   }
 
-  static String _statusLabel(CoreModuleState? state) => switch (state) {
+  String _statusLabel(CoreModuleState? state) => switch (state) {
         CoreModuleState.active ||
         CoreModuleState.alreadyActive ||
         CoreModuleState.activeCleanupPending ||
         CoreModuleState.stopFailed =>
           '已启用',
-        CoreModuleState.disabled => '已停用',
+        CoreModuleState.disabled => _cube ? '未安装' : '已停用',
+        CoreModuleState.deliveryRequired => '需要匹配的模块包',
+        CoreModuleState.inactiveWithFiles when _cube => '已停用',
         CoreModuleState.working => '处理中',
         CoreModuleState.inactiveWithFiles ||
         CoreModuleState.cleanupPending =>
@@ -622,7 +837,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
         CoreModuleState.restartRequired =>
           const ActionFeedback.warning('模块需要重启手环才能恢复。'),
         CoreModuleState.deliveryRequired =>
-          const ActionFeedback.warning('手环需要重新接收模块文件。'),
+          const ActionFeedback.warning('手环没有可用副本，请导入匹配的 Cube 包。'),
         CoreModuleState.unverified => const ActionFeedback.error('手环校验模块文件失败。'),
         CoreModuleState.deliveryFailed ||
         CoreModuleState.deploymentFailed =>

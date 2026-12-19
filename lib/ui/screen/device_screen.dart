@@ -803,7 +803,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
           const ActionFeedback.info('手环模块目录尚未就绪，请稍后重试。'));
       return;
     }
-    final catalog = await OfficialCoreModules.load(watch);
+    final names = <String, String>{};
+    final catalog = await OfficialCoreModules.load(watch, names: names);
     final store = await ImportedModuleStore.open();
     final imports = {
       for (final pack in await store.load())
@@ -824,13 +825,15 @@ class _DeviceScreenState extends State<DeviceScreen> {
       showDragHandle: false,
       builder: (_) => CoreModuleSheet(
         modules: modules,
+        names: names,
+        restoreCube: watch.cube ? delivery.restoreCube : null,
         readOnly: readOnly,
         watchIds: watch.moduleIds.toSet(),
         compatibleIds: {for (final module in modules) if (watch.approves(module)) module.id},
         batchStatus: watch.supportsBatchStatus ? delivery.statuses : null,
         importedIds: imports.keys.toSet(),
         removeImport: (module) async {
-          if (watch.approves(module)) {
+          if (!watch.cube && watch.approves(module)) {
             final reply = await delivery.disable(module.id);
             if (reply.state != CoreModuleState.disabled) {
               throw StateError('手环尚未确认清理，手机已保留模块包。');
@@ -856,7 +859,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 throw const FormatException('手环未批准此模块包，请核对 Core 版本和包摘要。');
               }
               if (catalog.containsKey(module.id)) {
-                throw const FormatException('同步器已内置此模块，可直接勾选启用。');
+                throw const FormatException('同步器已内置此模块，可直接安装。');
               }
               if (approved.any((entry) => entry.id == module.id)) continue;
               await store.save(pack);
