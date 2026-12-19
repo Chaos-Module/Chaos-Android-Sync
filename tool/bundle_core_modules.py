@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
+import zipfile
 
 
 TARGET = "p67-3.101.043"
@@ -98,7 +100,7 @@ def bundle_cube(core: Path, destination: Path, target: str, module_ids: list[str
         (destination / filename).write_bytes(contents)
 
 
-def bundle_release(core: Path, destination: Path, target: str) -> None:
+def release_assets(core: Path, target: str) -> tuple[dict[str, bytes], str]:
     """Stage only official archives also approved and bundled by this full installer."""
     base = core / "dist" / "release" / target
     report_path = core / "build" / target / "release" / "full" / "build-report.json"
@@ -142,6 +144,41 @@ def bundle_release(core: Path, destination: Path, target: str) -> None:
 
     if packages:
         raise ValueError(f"Missing approved release modules: {sorted(packages)}")
+    little = base / "core" / "chaos-little.bin"
+    little_digest = hashlib.sha256(little.read_bytes()).hexdigest()
+    little_report = json.loads((report_path.parent.parent / "core" / "build-report.json").read_text(encoding="utf-8"))
+    approvals = little_report["cube_intake"]["packages"]
+    if (little_digest != release["installers"]["chaos-little.bin"]
+            or little_digest != little_report["installer"]["sha256"]
+            or little_report["firmware_ap_sha256"] != release["ap_sha256"]
+            or little_report["target_id"] != target
+            or len(approvals) != len(assets)
+            or any(p["bundled_asset"] or p["abi"] != 1 or p["core_target"] != target
+                   or p["ap_sha256"] != release["ap_sha256"] for p in approvals)
+            or {p["id"]: p["package_sha256"] for p in approvals}
+            != {p["id"]: p["sha256"] for p in release["modules"]}):
+        raise ValueError("Little and Full must approve the same official Cubes")
+    return assets, full_digest
+
+
+def verify_apk(apk: Path, target: str, assets: dict[str, bytes]) -> None:
+    prefix = "assets/flutter_assets/assets/core_modules/"
+    with zipfile.ZipFile(apk) as archive:
+        entries = [e for e in archive.infolist()
+                   if e.filename.startswith(prefix + target + "-") and e.filename.endswith(".cube")]
+        names = {e.filename.removeprefix(prefix) for e in entries}
+        if not assets or len(entries) != len(names) or names != assets.keys():
+            raise ValueError(f"APK Cube set mismatch or duplicates: {sorted(names ^ assets.keys())}")
+        for entry in entries:
+            name = entry.filename.removeprefix(prefix)
+            expected = assets[name]
+            if entry.file_size != len(expected) or archive.read(entry) != expected:
+                raise ValueError(f"APK contains a different Cube: {name}")
+    print(f"{target}: verified {len(assets)} APK Cubes against Little and Full")
+
+
+def bundle_release(core: Path, destination: Path, target: str) -> None:
+    assets, full_digest = release_assets(core, target)
     stale = {p.name for p in destination.glob(f"{target}-*.cube")} - assets.keys()
     if stale:
         raise ValueError(f"Unapproved Cube assets in {destination}: {sorted(stale)}")
@@ -158,12 +195,28 @@ if __name__ == "__main__":
     parser.add_argument("--module", action="append", default=[], help="A reviewed first-party module ID")
     parser.add_argument("--release", action="store_true",
                         help="Stage all official Cubes from a matching Core --release build")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--verify-apk", type=Path, help="Check an existing APK without changing the assets")
+    action.add_argument("--build-apk", action="store_true", help="Stage, build a signed arm64 Release and verify every Cube")
     args = parser.parse_args()
+    if (args.verify_apk or args.build_apk) and not args.release:
+        parser.error("APK checks require --release and --target")
     destination = Path(__file__).resolve().parents[1] / "assets" / "core_modules"
     if args.release:
         if not args.target or args.module:
             parser.error("--release requires --target and cannot be combined with --module")
-        bundle_release(args.core, destination, args.target)
+        if not args.verify_apk:
+            bundle_release(args.core, destination, args.target)
+        if args.build_apk:
+            flutter = shutil.which("flutter")
+            if not flutter:
+                parser.error("Flutter is missing from PATH")
+            root = destination.parents[1]
+            subprocess.run([flutter, "build", "apk", "--release", "--target-platform", "android-arm64",
+                            "--no-pub"], cwd=root, check=True)
+            args.verify_apk = root / "build/app/outputs/flutter-apk/app-release.apk"
+        if args.verify_apk:
+            verify_apk(args.verify_apk, args.target, release_assets(args.core, args.target)[0])
     elif args.target and args.module:
         bundle_cube(args.core, destination, args.target, args.module)
     elif args.target or args.module:

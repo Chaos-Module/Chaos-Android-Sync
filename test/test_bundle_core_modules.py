@@ -1,12 +1,14 @@
-"""Pair the Android assets with one exact full Core release."""
+"""Pair the Android assets with one exact pair of Little and Full installers."""
 
 import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import warnings
+import zipfile
 
-from tool.bundle_core_modules import TARGET, bundle_release
+from tool.bundle_core_modules import TARGET, bundle_release, verify_apk
 
 
 def digest(data):
@@ -49,6 +51,24 @@ class BundlingTest(unittest.TestCase):
                 "package_sha256": digest(data),
             })
 
+        self.little = self.report_path.parent.parent / "core" / "build-report.json"
+        self.little.parent.mkdir()
+        (self.base / "core" / "chaos-little.bin").write_bytes(b"little")
+        self.release["installers"]["chaos-little.bin"] = digest(b"little")
+        report = json.loads(json.dumps(self.report))
+        report["installer"]["sha256"] = digest(b"little")
+        for entry in report["cube_intake"]["packages"]:
+            entry["bundled_asset"] = None
+        self.little.write_text(json.dumps(report), encoding="utf-8")
+
+    def test_rejects_stale_little_approvals(self):
+        report = json.loads(self.little.read_text(encoding="utf-8"))
+        report["cube_intake"]["packages"][0]["package_sha256"] = "0" * 64
+        self.little.write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Little"):
+            self.stage()
+        self.assertFalse(self.assets.exists())
+
     def stage(self):
         self.report_path.write_text(json.dumps(self.report), encoding="utf-8")
         (self.base / "manifest.json").write_text(json.dumps(self.release), encoding="utf-8")
@@ -89,6 +109,35 @@ class BundlingTest(unittest.TestCase):
         self.report["installer"]["sha256"] = digest(b"old")
         with self.assertRaisesRegex(ValueError, "installer"):
             self.stage()
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_final_apk_contains_only_the_matching_approved_archives(self):
+        name = f"{TARGET}-brightness.cube"
+        other = f"{TARGET}-file_management.cube"
+        expected = {name: b"abc", other: b"def"}
+        with TemporaryDirectory() as folder:
+            apk = Path(folder) / "release.apk"
+
+            def write(entries):
+                with zipfile.ZipFile(apk, "w") as z, warnings.catch_warnings():
+                    warnings.filterwarnings("ignore", message="Duplicate name")
+                    for asset, data in entries:
+                        z.writestr("assets/flutter_assets/assets/core_modules/" + asset, data)
+
+            original = list(expected.items())
+            write(original)
+            verify_apk(apk, TARGET, expected)
+            for entries in (
+                [(name, b"ABC"), (other, b"def")],
+                original[:-1],
+                original + [(other, b"def")],
+                original + [(f"{TARGET}-feature_pack.cube", b"extra")],
+            ):
+                with self.subTest(files=entries):
+                    write(entries)
+                    with self.assertRaises(ValueError):
+                        verify_apk(apk, TARGET, expected)
 
 
 if __name__ == "__main__":
