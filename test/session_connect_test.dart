@@ -105,6 +105,9 @@ class _LeasePlatform extends _Platform {
   bool mute = false;
   bool dropList = false;
   int droppedPings = 0;
+  int auth = 2;
+  bool expired = false;
+  int mask = 63;
   Completer<void>? holdClose;
 
   @override
@@ -126,7 +129,7 @@ class _LeasePlatform extends _Platform {
     }
     final payload = switch (frame.op) {
       CcOp.hello => [1, 0, 8, 63, 0, 255, 0, 8, 0, 0, 0],
-      CcOp.getAccess => [1, 1, 0, 2, 63, 0, 0, 0, 0, 0, 0, 0, 1],
+      CcOp.getAccess => [1, 1, 0, auth, mask, 0, 0, 0, 0, 0, 0, 0, auth == 2 ? 1 : 0],
       CcOp.ping => [1, 0, 0, 0, 0, 0, 0, 0],
       CcOp.list => [0, 0, 0, 0, 0, 0],
       _ => <int>[],
@@ -134,7 +137,8 @@ class _LeasePlatform extends _Platform {
     _onChunk(FrameLink.pack(PbEnvelope.wrap(ccEncode(
       flags: Ccn1.flagResponse,
       op: frame.op,
-      status: frame.op == CcOp.nshOpen ? CcStatus.busy : CcStatus.ok,
+      status: frame.op == CcOp.nshOpen ? CcStatus.busy :
+          expired && frame.op == CcOp.ping ? CcStatus.access : CcStatus.ok,
       req: frame.req,
       payload: payload,
     ), packet.id)));
@@ -178,6 +182,64 @@ Future<void> _timedTest(Future<void> Function(FakeAsync) scenario) async {
 }
 
 void main() {
+  test('授权等待自动更新并在断开时释放手环会话', () => _timedTest((time) async {
+    final platform = _LeasePlatform(() => DateTime.utc(2026).add(time.elapsed))
+      ..auth = 1
+      ..mask = 0;
+    final session = ChaosSession(platform: platform);
+    await _connectLease(session, platform);
+    await session.refreshAccess();
+    expect(session.access?.authState, 1);
+    final count = platform.requests.length;
+    platform.auth = 2;
+    platform.mask = CcPerm.read;
+    time.elapse(const Duration(milliseconds: 1100));
+    expect(session.access?.granted, isTrue);
+    expect(session.access?.mask, CcPerm.read);
+    time.elapse(const Duration(milliseconds: 1300));
+    expect(platform.requests.length, count + 1);
+    await session.disconnect();
+    expect(platform.requests.last, CcOp.disconnect);
+    expect(platform.closes, 1);
+    session.dispose();
+  }));
+
+  test('手环拒绝或确认超时后轮询停止，权限不会沿用', () => _timedTest((time) async {
+    final platform = _LeasePlatform(() => DateTime.utc(2026).add(time.elapsed))
+      ..auth = 1
+      ..mask = 0;
+    final session = ChaosSession(platform: platform);
+    for (final state in [3, 4]) {
+      platform.auth = 1;
+      await _connectLease(session, platform);
+      await session.refreshAccess();
+      platform.auth = state;
+      time.elapse(const Duration(milliseconds: 1100));
+      expect(session.access?.authState, state);
+      expect(session.access?.granted, isFalse);
+      final count = platform.requests.length;
+      time.elapse(const Duration(milliseconds: 1300));
+      expect(platform.requests, hasLength(count));
+      await session.disconnect();
+      expect(session.access, isNull);
+    }
+    session.dispose();
+  }));
+
+  test('手环心跳返回 ACCESS 时结束已失效的授权', () => _timedTest((time) async {
+    final platform = _LeasePlatform(() => DateTime.utc(2026).add(time.elapsed));
+    final session = ChaosSession(platform: platform);
+    await _connectLease(session, platform);
+    platform.expired = true;
+    time.elapse(const Duration(seconds: 7));
+    expect(session.state, LinkState.failed);
+    expect(session.error, contains('授权'));
+    expect(session.access, isNull);
+    await session.disconnect(silent: true);
+    expect(platform.closes, 1);
+    session.dispose();
+  }));
+
   test('SPP 合并同批完整帧并按顺序排队写入', () async {
     final platform = _OrderedPlatform()..opened.complete();
     final transport = SppTransport(platform);

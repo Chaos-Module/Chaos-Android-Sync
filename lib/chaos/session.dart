@@ -54,6 +54,9 @@ class ChaosSession extends ChangeNotifier {
   BandDevice? _connected;
   BandDevice? _lastDevice;
   Timer? _heartbeat;
+  Timer? _approvalPoll;
+  Future<void>? _accessRequest;
+  bool _pairing = false;
   SppTransport? _transport;
   CcClient? _client;
   FileEngine? _engine;
@@ -78,6 +81,7 @@ class ChaosSession extends ChangeNotifier {
   List<BandDevice> get devices => _devices;
   List<SppPeer> get peers => _peers;
   bool get searching => _searching;
+  bool get pairing => _pairing;
   BandDevice? get connected => _connected;
   BandDevice? get reconnectDevice => _lastDevice;
   bool get releasing => _disconnecting != null;
@@ -107,23 +111,27 @@ class ChaosSession extends ChangeNotifier {
 
   /// 读适配器状态并列出已配对设备。没有权限时会先申请。
   Future<void> scan() async {
-    if (_disposed || releasing || isConnecting || isReady || _state == LinkState.scanning) return;
+    if (_disposed || _searching || _pairing || releasing || isConnecting || isReady || _state == LinkState.scanning) return;
     _set(LinkState.scanning);
     try {
       String state = await _platform.adapterState();
       if (state == 'unauthorized') {
         final bool ok = await _platform.requestPermissions();
         if (!ok) {
-          _set(LinkState.failed, error: '没有蓝牙权限, 请到系统设置里允许');
+          _adapter = state;
+          _devices = const <BandDevice>[];
+          _peers = const <SppPeer>[];
+          _set(LinkState.failed, error: '请在系统设置中允许蓝牙连接');
           return;
         }
         state = await _platform.adapterState();
       }
       _adapter = state;
       if (state != 'on') {
+        _peers = const <SppPeer>[];
         _devices = const <BandDevice>[];
         _set(LinkState.failed, error: switch (state) {
-          'off' => '蓝牙未开启, 或者这台机器没有蓝牙',
+          'off' => '蓝牙未开启，请打开后重试',
           // 平台通道不存在(Web、或者第三方构建的 runner)。别把责任推给用户说"本机没蓝牙"。
         'unsupported' => '这个版本的同步器没带蓝牙支持',
           _ => '蓝牙不可用($state)',
@@ -145,19 +153,21 @@ class ChaosSession extends ChangeNotifier {
   ///
   /// 搜完顺手把已配对列表也刷新一遍: 搜到的新设备一旦配上, 两个列表都要更新。
   Future<void> search({Duration timeout = const Duration(seconds: 12)}) async {
-    if (_disposed || _searching || releasing || isConnecting || isReady) return;
+    if (_disposed || _searching || _pairing || releasing || isConnecting ||
+        isReady || _state == LinkState.scanning) return;
     _searching = true;
+    _error = null;
+    _peers = const <SppPeer>[];
     _notify();
     try {
       final List<SppPeer> found = await _platform.discover(timeout: timeout);
       _peers = found;
       _error = null;
+      _adapter = 'on';
+      _state = LinkState.idle;
     } catch (e) {
       _peers = const <SppPeer>[];
       _error = _readable(e);
-    } finally {
-      _searching = false;
-      _notify();
     }
     // 搜索期间可能配上了新设备, 已配对列表跟着重读一次。
     try {
@@ -165,24 +175,33 @@ class ChaosSession extends ChangeNotifier {
       _devices = <BandDevice>[
         for (final d in list) BandDevice(address: d.address, name: d.name),
       ];
-      _notify();
     } catch (_) {
       // 读不到就保留旧列表, 不值得为它再报一次错。
+    } finally {
+      _searching = false;
+      _notify();
     }
   }
 
   /// 配对一台搜到的设备, 成功后并进已配对列表。
   Future<bool> pair(SppPeer peer) async {
-    final bool ok = await _platform.pair(peer.address);
-    if (ok) {
-      await scan();
+    if (_disposed || _searching || _pairing || releasing || isConnecting ||
+        isReady || _state == LinkState.scanning) return false;
+    _pairing = true;
+    _notify();
+    try {
+      if (!await _platform.pair(peer.address)) return false;
+    } finally {
+      _pairing = false;
+      _notify();
     }
-    return ok;
+    await scan();
+    return _devices.any((d) => d.address == peer.address);
   }
 
   /// 串口打开不等于 ChaosConnect 就绪，只有收到 HELLO 回复才进入 ready。
   Future<void> connect(BandDevice device) async {
-    if (_attempt != null || _disconnecting != null || _searching ||
+    if (_attempt != null || _disconnecting != null || _searching || _pairing ||
         _disposed || _state == LinkState.scanning || isReady) return;
     final attempt = _ConnectAttempt();
     _attempt = attempt;
@@ -191,9 +210,12 @@ class ChaosSession extends ChangeNotifier {
     try {
       await SppTransport.checkAdapter(_platform);
       if (attempt.canceled) return;
-      // 先保存载波；在 Windows 原生 connect 尚未返回时也可以取消它。
+      // 先保存载波，RFCOMM 的阻塞连接也能通过关闭本次 socket 取消。
       final t = _transport = SppTransport(_platform);
-      await t.connect(device.address);
+      await t.connect(device.address).timeout(
+        const Duration(seconds: 22),
+        onTimeout: () => throw StateError('连接超时，请确认手环已开启 ChaosConnect'),
+      );
       if (attempt.canceled) return;
 
       final client = _client = CcClient(t, onRequestTimeout: (timeout) {
@@ -260,7 +282,7 @@ class ChaosSession extends ChangeNotifier {
     int previousResponses = client.responsesReceived;
     bool probing = false;
     _heartbeat = Timer.periodic(_heartbeatInterval, (_) async {
-      if (_disposed || !isReady || !identical(_engine, engine) || probing) return;
+      if (_disposed || releasing || !isReady || !identical(_engine, engine) || probing) return;
       final responses = client.responsesReceived;
       final active = responses != previousResponses;
       previousResponses = responses;
@@ -279,21 +301,30 @@ class ChaosSession extends ChangeNotifier {
   Future<void> _probeHeartbeat(FileEngine engine) async {
     final client = engine.client;
     for (int attempt = 0; attempt < 2; attempt++) {
-      if (_disposed || !isReady || !identical(_engine, engine) || !client.hasWindowSlot) return;
+      if (_disposed || releasing || !isReady || !identical(_engine, engine) || !client.hasWindowSlot) return;
       try {
         final ping = await engine.ping(timeout: _heartbeatTimeout);
         if (!identical(_engine, engine)) return;
         if (!ping.connected) {
           _loseLink('手环已结束这次会话。可以直接重连。');
+          return;
         } else if (_ping?.devMode != ping.devMode || _ping?.authState != ping.authState ||
             _ping?.policy != ping.policy || _ping?.token != ping.token) {
           _ping = ping;
           _notify();
+          // Older watches report developer-mode approval in PING. GET_ACCESS
+          // is authoritative for the connection and its effective permissions.
+          await _refreshAccess();
         }
         return;
       } on CcRequestTimeout catch (e) {
         // 一帧丢失不等于断线；若同时有其他匹配的应答，也不必重连。
         if (!identical(_engine, engine) || client.responsesReceived != e.responsesAtSend) return;
+      } on CcException catch (e) {
+        if (e.status == CcStatus.access && identical(_engine, engine)) {
+          _loseLink('手环会话已失效，请重新连接并授权。');
+        }
+        return;
       } catch (_) {
         // 非 OK 应答仍说明手环能回包；底层真断开另有 closed 回调。
         return;
@@ -323,16 +354,44 @@ class ChaosSession extends ChangeNotifier {
     }
   }
 
-  Future<void> _refreshAccess() async {
-    final FileEngine? e = _engine;
-    if (e == null) return;
+  Future<void> _refreshAccess() {
+    final engine = _engine;
+    if (engine == null || releasing || !isReady) return Future.value();
+    final active = _accessRequest;
+    if (active != null) return active;
+    late final Future<void> task;
+    task = _readAccess(engine).whenComplete(() {
+      if (identical(_accessRequest, task)) _accessRequest = null;
+    });
+    _accessRequest = task;
+    return task;
+  }
+
+  Future<void> _readAccess(FileEngine e) async {
+    _approvalPoll?.cancel();
+    _approvalPoll = null;
     try {
       final access = await e.access();
       if (!identical(_engine, e)) return;
+      final old = _access;
       _access = access;
-      _notify();
+      if (old == null || old.mask != access.mask || old.granted != access.granted ||
+          old.authState != access.authState || old.token != access.token ||
+          old.policy != access.policy || old.android != access.android) {
+        _notify();
+      }
+    } on CcException catch (error) {
+      if (error.status == CcStatus.access && identical(_engine, e)) {
+        _loseLink('手环会话已失效，请重新连接并授权。');
+      }
     } catch (_) {
-      // 老模块没有 GET_ACCESS; 不影响文件读写
+      // A legacy server may not implement GET_ACCESS.
+    } finally {
+      if (identical(_engine, e) && !releasing && _access?.authState == 1) {
+        _approvalPoll = Timer(const Duration(seconds: 1), () {
+          if (identical(_engine, e)) unawaited(_refreshAccess());
+        });
+      }
     }
   }
 
@@ -343,7 +402,7 @@ class ChaosSession extends ChangeNotifier {
     final FileEngine? e = _engine;
     if (e == null) return;
     await e.setDevMode(on);
-    await _refreshAccess();
+    if (identical(_engine, e)) await _refreshAccess();
   }
 
   Future<void> disconnect({bool silent = false}) async {
@@ -362,6 +421,16 @@ class ChaosSession extends ChangeNotifier {
     // 先把清理任务挂到 _disconnecting，再通知界面，避免监听者重入。
     await Future<void>.value();
     _notify();
+    final client = _client;
+    if (isReady && client != null && _access != null && client.hasWindowSlot) {
+      // Give the peer a bounded chance to release the current authorization
+      // and any staged transfer before shutting down the RFCOMM socket.
+      try {
+        await client.call(CcOp.disconnect, const [], const Duration(milliseconds: 350));
+      } catch (_) {
+        // An unavailable peer must not keep a local socket alive.
+      }
+    }
     await _clearLink();
     if (attempt != null) {
       await attempt.done.future;
@@ -372,6 +441,9 @@ class ChaosSession extends ChangeNotifier {
   Future<void> _clearLink() async {
     _heartbeat?.cancel();
     _heartbeat = null;
+    _approvalPoll?.cancel();
+    _approvalPoll = null;
+    _accessRequest = null;
     final closedSub = _closedSub;
     final client = _client;
     final transport = _transport;
