@@ -23,6 +23,12 @@ class MiWearScreen extends StatefulWidget {
 
 class _MiWearScreenState extends State<MiWearScreen> {
   static const _api = MethodChannel('com.chaosstudio.sync/miwear');
+  static const _accountApi = MethodChannel('com.chaosstudio.sync/miaccount');
+  static const _oauthClientId = String.fromEnvironment('XIAOMI_CLIENT_ID');
+  static const _oauthRedirectUri = String.fromEnvironment(
+    'XIAOMI_REDIRECT_URI',
+    defaultValue: 'chaosstudio://oauth/xiaomi',
+  );
   final _key = TextEditingController();
   BandDevice? _selected;
   int _token = 0;
@@ -30,6 +36,9 @@ class _MiWearScreenState extends State<MiWearScreen> {
   String _edition = 'little';
   String? _problem;
   Map<Object?, Object?> _info = {};
+  bool _accountAuthorized = false;
+  String? _accountMessage;
+  bool _accountBusy = false;
   bool get _active => _token != 0;
   bool get _ready => _stage == 'READY';
   bool get _eligible => _ready && _info['eligible'] == true;
@@ -39,6 +48,7 @@ class _MiWearScreenState extends State<MiWearScreen> {
   void initState() {
     super.initState();
     _api.setMethodCallHandler(_receive);
+    _accountApi.setMethodCallHandler(_receiveAccount);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(SessionScope.read(context).scan());
     });
@@ -47,10 +57,76 @@ class _MiWearScreenState extends State<MiWearScreen> {
   @override
   void dispose() {
     _api.setMethodCallHandler(null);
+    _accountApi.setMethodCallHandler(null);
     _key.clear();
     _key.dispose();
     if (_active) unawaited(_close(_token));
     super.dispose();
+  }
+
+  Future<void> _receiveAccount(MethodCall call) async {
+    if (!mounted || call.method != 'event') return;
+    final event = call.arguments as Map<Object?, Object?>;
+    final status = event['status'] as String?;
+    setState(() {
+      _accountBusy = false;
+      if (status == 'AUTHORIZED') {
+        _accountAuthorized = true;
+        _accountMessage = '小米账号已授权。公开接口不会返回手环 AuthKey，AuthKey 仍需按设备绑定信息验证。';
+      } else if (status == 'ERROR') {
+        _accountMessage = event['message'] as String? ?? '小米账号授权失败';
+      }
+    });
+  }
+
+  Future<void> _loginXiaomi() async {
+    if (_accountBusy || _oauthClientId.isEmpty) return;
+    setState(() {
+      _accountBusy = true;
+      _accountMessage = null;
+    });
+    try {
+      await _accountApi.invokeMethod<void>('login', {
+        'clientId': _oauthClientId,
+        'redirectUri': _oauthRedirectUri,
+      });
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _accountBusy = false;
+        _accountMessage = e.message ?? '无法打开小米账号授权页面';
+      });
+    }
+  }
+
+  Widget _accountSection() {
+    final configured = _oauthClientId.isNotEmpty;
+    return PaperCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SectionLabel('小米账号'),
+        Text(
+          _accountAuthorized
+              ? '已完成官方账号授权'
+              : configured
+                  ? '通过小米官方页面授权健康服务'
+                  : '未配置 ChaosStudio 的小米 OAuth client_id',
+        ),
+        const SizedBox(height: 12),
+        AppButton(
+          style: AppButtonStyle.plain,
+          onPressed: configured && !_accountBusy ? _loginXiaomi : null,
+          label: Text(_accountBusy ? '等待授权…' : '使用小米账号登录'),
+        ),
+        if (!configured) ...[
+          const SizedBox(height: 8),
+          const Text('注册并配置 client_id 后，此按钮才会启用。不会在应用内收集账号密码。'),
+        ],
+        if (_accountMessage case final message?) ...[
+          const SizedBox(height: 8),
+          Text(message),
+        ],
+      ]),
+    );
   }
 
   Future<void> _close(int token) async {
@@ -142,77 +218,82 @@ class _MiWearScreenState extends State<MiWearScreen> {
         session.isConnecting ||
         session.isReady;
     final selected = _selected != null && session.devices.contains(_selected);
-    return PaperCard(
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _accountSection(),
+      PaperCard(
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SectionLabel('选择手环'),
-      for (final d in session.devices)
-        SettingRow(
-            title: d.name,
-            subtitle: d.address,
-            trailing:
-                d == _selected ? const AppIcon(AppIcons.ok, size: 20) : null,
-            onTap: busy
-                ? null
-                : () {
-                    if (d != _selected) _key.clear();
-                    setState(() {
-                      _selected = d;
-                      _problem = null;
-                    });
-                  }),
-      for (final peer in session.peers.where((p) =>
-          !p.paired && !session.devices.any((d) => d.address == p.address)))
-        SettingRow(
-            title: peer.name,
-            subtitle: peer.address,
-            trailing: const Text('配对'),
-            onTap: busy
-                ? null
-                : () async {
-                    try {
-                      final paired = await session.pair(peer);
-                      if (!mounted) return;
-                      _key.clear();
-                      setState(() {
-                        _selected = paired
-                            ? session.devices
-                                .firstWhere((d) => d.address == peer.address)
-                            : null;
-                        _problem = paired ? null : '配对未完成';
-                      });
-                    } catch (_) {
-                      if (mounted) setState(() => _problem = '系统配对失败，请重试');
-                    }
-                  }),
-      AppButton(
-          style: AppButtonStyle.plain,
-          onPressed: busy ? null : () => session.search(),
-          label: Text(session.searching
-              ? '正在搜索…'
-              : session.pairing
-                  ? '等待配对…'
-                  : '搜索附近设备')),
-      if (session.error case final error?) Text(error),
-      if (selected) ...[
-        const SizedBox(height: 12),
-        TextField(
-            controller: _key,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            enableIMEPersonalizedLearning: false,
-            autofillHints: null,
-            decoration: const InputDecoration(
-                labelText: 'AuthKey', hintText: '32 位十六进制字符'),
-            onSubmitted: busy ? null : (_) => _connect()),
-        const SizedBox(height: 12),
-        const Text('使用已绑定手环的 AuthKey，仅用于本次连接。'),
-        const SizedBox(height: 16),
-        AppButton(
-            onPressed: busy ? null : _connect, label: const Text('验证并连接')),
-      ],
-    ]));
+          const SectionLabel('选择手环'),
+          for (final d in session.devices)
+            SettingRow(
+                title: d.name,
+                subtitle: d.address,
+                trailing: d == _selected
+                    ? const AppIcon(AppIcons.ok, size: 20)
+                    : null,
+                onTap: busy
+                    ? null
+                    : () {
+                        if (d != _selected) _key.clear();
+                        setState(() {
+                          _selected = d;
+                          _problem = null;
+                        });
+                      }),
+          for (final peer in session.peers.where((p) =>
+              !p.paired && !session.devices.any((d) => d.address == p.address)))
+            SettingRow(
+                title: peer.name,
+                subtitle: peer.address,
+                trailing: const Text('配对'),
+                onTap: busy
+                    ? null
+                    : () async {
+                        try {
+                          final paired = await session.pair(peer);
+                          if (!mounted) return;
+                          _key.clear();
+                          setState(() {
+                            _selected = paired
+                                ? session.devices.firstWhere(
+                                    (d) => d.address == peer.address)
+                                : null;
+                            _problem = paired ? null : '配对未完成';
+                          });
+                        } catch (_) {
+                          if (mounted) setState(() => _problem = '系统配对失败，请重试');
+                        }
+                      }),
+          AppButton(
+              style: AppButtonStyle.plain,
+              onPressed: busy ? null : () => session.search(),
+              label: Text(session.searching
+                  ? '正在搜索…'
+                  : session.pairing
+                      ? '等待配对…'
+                      : '搜索附近设备')),
+          if (session.error case final error?) Text(error),
+          if (selected) ...[
+            const SizedBox(height: 12),
+            TextField(
+                controller: _key,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                autofillHints: null,
+                decoration: const InputDecoration(
+                    labelText: 'AuthKey', hintText: '32 位十六进制字符'),
+                onSubmitted: busy ? null : (_) => _connect()),
+            const SizedBox(height: 12),
+            const Text('使用已绑定手环的 AuthKey，仅用于本次连接。'),
+            const SizedBox(height: 16),
+            AppButton(
+                onPressed: busy ? null : _connect, label: const Text('验证并连接')),
+          ],
+        ]),
+      ),
+    ]);
   }
 
   Widget _progress() {
