@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:chaos_bandpack/chaos/session.dart';
 import 'package:chaos_bandpack/chaos/spp_transport.dart';
@@ -108,6 +107,8 @@ class _LeasePlatform extends _Platform {
   int auth = 2;
   bool expired = false;
   int mask = 63;
+  bool corruptEcho = false;
+  Completer<void>? holdEcho;
   Completer<void>? holdClose;
 
   @override
@@ -120,14 +121,18 @@ class _LeasePlatform extends _Platform {
     final time = now();
     final last = _lastRequest;
     if (frame.op != CcOp.hello &&
-        (last == null || time.difference(last) >= const Duration(seconds: 15))) return;
+        (last == null || time.difference(last) >= const Duration(seconds: 15))) {
+      return;
+    }
     _lastRequest = time;
     if (dropList && frame.op == CcOp.list) return;
     if (frame.op == CcOp.ping && droppedPings > 0) {
       droppedPings--;
       return;
     }
+    if (frame.op == CcOp.echo) await holdEcho?.future;
     final payload = switch (frame.op) {
+      CcOp.echo => corruptEcho ? [0] : frame.payload,
       CcOp.hello => [1, 0, 8, 63, 0, 255, 0, 8, 0, 0, 0],
       CcOp.getAccess => [1, 1, 0, auth, mask, 0, 0, 0, 0, 0, 0, 0, auth == 2 ? 1 : 0],
       CcOp.ping => [1, 0, 0, 0, 0, 0, 0, 0],
@@ -182,6 +187,35 @@ Future<void> _timedTest(Future<void> Function(FakeAsync) scenario) async {
 }
 
 void main() {
+  test('测速只在授权后开放，验证每块回显且与其他请求互斥', () async {
+    final platform = _LeasePlatform(DateTime.now)..auth = 1;
+    final session = ChaosSession(platform: platform);
+    addTearDown(session.dispose);
+    await _connectLease(session, platform);
+    await session.refreshAccess();
+    await expectLater(session.measureLink(), throwsStateError);
+    expect(platform.requests, isNot(contains(CcOp.echo)));
+    platform.auth = 2;
+    await session.refreshAccess();
+    platform.holdEcho = Completer<void>();
+    final speed = session.measureLink();
+    expect(session.measuring, isTrue);
+    expect(session.coreModuleDelivery, isNull);
+    await expectLater(session.measureLink(), throwsStateError);
+    platform.holdEcho!.complete();
+    final result = await speed;
+    expect(result.latencyMs, greaterThanOrEqualTo(0));
+    expect(result.duplexKiBps, greaterThan(0));
+    expect(platform.requests.where((op) => op == CcOp.echo).length, inInclusiveRange(2, 65));
+    expect(session.measuring, isFalse);
+    expect(session.coreModuleDelivery, isNotNull);
+    platform.corruptEcho = true;
+    await expectLater(session.measureLink(), throwsStateError);
+    expect(session.measuring, isFalse);
+    expect(session.isReady, isTrue);
+    await session.disconnect();
+  });
+
   test('授权等待自动更新并在断开时释放手环会话', () => _timedTest((time) async {
     final platform = _LeasePlatform(() => DateTime.utc(2026).add(time.elapsed))
       ..auth = 1

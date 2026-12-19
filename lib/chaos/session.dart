@@ -55,6 +55,7 @@ class ChaosSession extends ChangeNotifier {
   BandDevice? _lastDevice;
   Timer? _heartbeat;
   Timer? _approvalPoll;
+  FileEngine? _measuring;
   Future<void>? _accessRequest;
   bool _pairing = false;
   SppTransport? _transport;
@@ -65,6 +66,7 @@ class ChaosSession extends ChangeNotifier {
   CcHello? _hello;
   CcAccess? _access;
   CcPing? _ping;
+  bool? _confirmedDevMode;
   StreamSubscription<void>? _closedSub;
   _ConnectAttempt? _attempt;
   Future<void>? _disconnecting;
@@ -82,19 +84,21 @@ class ChaosSession extends ChangeNotifier {
   List<SppPeer> get peers => _peers;
   bool get searching => _searching;
   bool get pairing => _pairing;
+  bool get measuring => _measuring != null;
   BandDevice? get connected => _connected;
   BandDevice? get reconnectDevice => _lastDevice;
   bool get releasing => _disconnecting != null;
   FileEngine? get engine => _engine;
   CoreModuleDelivery? get coreModuleDelivery {
     final engine = this.engine;
-    return isReady && !releasing && engine != null ? CoreModuleDelivery.forEngine(engine) : null;
+    return isReady && !releasing && !measuring && engine != null ? CoreModuleDelivery.forEngine(engine) : null;
   }
   DeliveryClient? get delivery => _delivery;
   NshClient? get nsh => _nsh;
   CcHello? get hello => _hello;
   CcAccess? get access => _access;
   CcPing? get ping => _ping;
+  bool get developerMode => _confirmedDevMode ?? _ping?.devMode ?? _hello?.devMode ?? false;
   bool get isReady => _state == LinkState.ready;
   bool get isConnecting => _state == LinkState.connecting || _state == LinkState.handshaking;
   bool get canceling => _attempt?.canceled ?? false;
@@ -111,7 +115,9 @@ class ChaosSession extends ChangeNotifier {
 
   /// 读适配器状态并列出已配对设备。没有权限时会先申请。
   Future<void> scan() async {
-    if (_disposed || _searching || _pairing || releasing || isConnecting || isReady || _state == LinkState.scanning) return;
+    if (_disposed || _searching || _pairing || releasing || isConnecting || isReady || _state == LinkState.scanning) {
+      return;
+    }
     _set(LinkState.scanning);
     try {
       String state = await _platform.adapterState();
@@ -154,7 +160,9 @@ class ChaosSession extends ChangeNotifier {
   /// 搜完顺手把已配对列表也刷新一遍: 搜到的新设备一旦配上, 两个列表都要更新。
   Future<void> search({Duration timeout = const Duration(seconds: 12)}) async {
     if (_disposed || _searching || _pairing || releasing || isConnecting ||
-        isReady || _state == LinkState.scanning) return;
+        isReady || _state == LinkState.scanning) {
+      return;
+    }
     _searching = true;
     _error = null;
     _peers = const <SppPeer>[];
@@ -186,7 +194,9 @@ class ChaosSession extends ChangeNotifier {
   /// 配对一台搜到的设备, 成功后并进已配对列表。
   Future<bool> pair(SppPeer peer) async {
     if (_disposed || _searching || _pairing || releasing || isConnecting ||
-        isReady || _state == LinkState.scanning) return false;
+        isReady || _state == LinkState.scanning) {
+      return false;
+    }
     _pairing = true;
     _notify();
     try {
@@ -202,7 +212,9 @@ class ChaosSession extends ChangeNotifier {
   /// 串口打开不等于 ChaosConnect 就绪，只有收到 HELLO 回复才进入 ready。
   Future<void> connect(BandDevice device) async {
     if (_attempt != null || _disconnecting != null || _searching || _pairing ||
-        _disposed || _state == LinkState.scanning || isReady) return;
+        _disposed || _state == LinkState.scanning || isReady) {
+      return;
+    }
     final attempt = _ConnectAttempt();
     _attempt = attempt;
     _lastDevice = device;
@@ -282,7 +294,7 @@ class ChaosSession extends ChangeNotifier {
     int previousResponses = client.responsesReceived;
     bool probing = false;
     _heartbeat = Timer.periodic(_heartbeatInterval, (_) async {
-      if (_disposed || releasing || !isReady || !identical(_engine, engine) || probing) return;
+      if (_disposed || measuring || releasing || !isReady || !identical(_engine, engine) || probing) return;
       final responses = client.responsesReceived;
       final active = responses != previousResponses;
       previousResponses = responses;
@@ -301,7 +313,7 @@ class ChaosSession extends ChangeNotifier {
   Future<void> _probeHeartbeat(FileEngine engine) async {
     final client = engine.client;
     for (int attempt = 0; attempt < 2; attempt++) {
-      if (_disposed || releasing || !isReady || !identical(_engine, engine) || !client.hasWindowSlot) return;
+      if (_disposed || measuring || releasing || !isReady || !identical(_engine, engine) || !client.hasWindowSlot) return;
       try {
         final ping = await engine.ping(timeout: _heartbeatTimeout);
         if (!identical(_engine, engine)) return;
@@ -311,6 +323,7 @@ class ChaosSession extends ChangeNotifier {
         } else if (_ping?.devMode != ping.devMode || _ping?.authState != ping.authState ||
             _ping?.policy != ping.policy || _ping?.token != ping.token) {
           _ping = ping;
+          _confirmedDevMode = null;
           _notify();
           // Older watches report developer-mode approval in PING. GET_ACCESS
           // is authoritative for the connection and its effective permissions.
@@ -356,7 +369,7 @@ class ChaosSession extends ChangeNotifier {
 
   Future<void> _refreshAccess() {
     final engine = _engine;
-    if (engine == null || releasing || !isReady) return Future.value();
+    if (engine == null || releasing || measuring || !isReady) return Future.value();
     final active = _accessRequest;
     if (active != null) return active;
     late final Future<void> task;
@@ -395,14 +408,68 @@ class ChaosSession extends ChangeNotifier {
     }
   }
 
+  /// Measure a single-request round trip followed by a bounded series of
+  /// verified echoes. Report payload in both directions, excluding framing.
+  Future<({double latencyMs, double duplexKiBps})> measureLink() async {
+    final engine = _engine;
+    if (engine == null || !isReady || releasing || _access?.granted != true) {
+      throw StateError('请先在手环确认本次连接');
+    }
+    if (measuring || engine.client.hasPendingRequests) {
+      throw StateError('链路正忙，请稍后测速');
+    }
+    _measuring = engine;
+    _notify();
+    try {
+      Future<void> echo(Uint8List bytes) async {
+        final response = await engine.client.call(CcOp.echo, bytes, const Duration(seconds: 3));
+        if (!identical(_engine, engine) || releasing) throw StateError('连接已断开');
+        if (!listEquals(response, bytes)) throw StateError('手环回显内容不一致，已停止测速');
+      }
+      final probe = Uint8List.fromList([0x43, 0x43, 0x4e, 0x31]);
+      final watch = Stopwatch()..start();
+      await echo(probe);
+      final latencyMs = watch.elapsedMicroseconds / 1000;
+      final bytes = Uint8List.fromList(List.generate(engine.chunk, (i) => i & 255));
+      watch.reset();
+      var count = 0;
+      do {
+        bytes[0] = count;
+        await echo(bytes);
+        count++;
+      } while (watch.elapsedMilliseconds < 1500 && count < 64);
+      watch.stop();
+      final micros = watch.elapsedMicroseconds;
+      if (micros == 0) throw StateError('测量时间过短，请重试');
+      return (
+        latencyMs: latencyMs,
+        duplexKiBps: 2 * count * bytes.length * 1000000 / (1024 * micros),
+      );
+    } on CcException catch (e) {
+      if (e.status == CcStatus.unsupported || e.status == CcStatus.bad) {
+        throw StateError('当前手环版本不支持回显测速');
+      }
+      if (e.status == CcStatus.access) throw StateError('手环未授权测速，请刷新权限');
+      rethrow;
+    } finally {
+      if (identical(_measuring, engine)) {
+        _measuring = null;
+        _notify();
+      }
+    }
+  }
+
   /// 重新读一次权限位(用户在设备上点了允许之后要刷新)。
   Future<void> refreshAccess() => _refreshAccess();
 
   Future<void> setDevMode(bool on) async {
     final FileEngine? e = _engine;
     if (e == null) return;
-    await e.setDevMode(on);
-    if (identical(_engine, e)) await _refreshAccess();
+    final token = await e.setDevMode(on);
+    if (!identical(_engine, e)) return;
+    if (token == null) _confirmedDevMode = on;
+    _notify();
+    await _refreshAccess();
   }
 
   Future<void> disconnect({bool silent = false}) async {
@@ -451,6 +518,7 @@ class ChaosSession extends ChangeNotifier {
     _client = null;
     _transport = null;
     _engine = null;
+    _measuring = null;
     _delivery = null;
     _nsh = null;
     nshOutput = '';
@@ -458,6 +526,7 @@ class ChaosSession extends ChangeNotifier {
     _hello = null;
     _access = null;
     _ping = null;
+    _confirmedDevMode = null;
     _connected = null;
     await closedSub?.cancel();
     await client?.close();
