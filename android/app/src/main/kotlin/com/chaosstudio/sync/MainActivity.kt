@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +20,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.LinkedHashSet
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -76,6 +80,7 @@ class MainActivity : FlutterActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         documentExports = DocumentExports(this, messenger, io)
         attachMiWear(messenger)
+        attachMiAccount(messenger)
         val ch = MethodChannel(messenger, CHANNEL)
         channel = ch
         ch.setMethodCallHandler { call, result ->
@@ -322,6 +327,105 @@ class MainActivity : FlutterActivity() {
     }
 
     private var miChannel: MethodChannel? = null
+    private var miAccountChannel: MethodChannel? = null
+    private var miAccountState: String? = null
+    private var miAccountRedirect: String? = null
+    private var miAccountAccessToken: String? = null
+
+    private fun randomOAuthState(): String {
+        val bytes = ByteArray(24)
+        SecureRandom().nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    private fun parseFragment(uri: Uri): Map<String, String> {
+        val fragment = uri.fragment ?: return emptyMap()
+        return fragment.split('&').mapNotNull { part ->
+            val pieces = part.split('=', limit = 2)
+            if (pieces.size != 2) return@mapNotNull null
+            val key = Uri.decode(pieces[0])
+            val value = Uri.decode(pieces[1])
+            if (key.isEmpty()) null else key to value
+        }.toMap()
+    }
+
+    private fun finishMiAccountCallback(intent: Intent?) {
+        val uri = intent?.data ?: return
+        val expected = miAccountRedirect ?: return
+        if (uri.toString().substringBefore('#') != expected) return
+        val expectedState = miAccountState ?: return
+        val values = parseFragment(uri)
+        miAccountState = null
+        miAccountRedirect = null
+        if (values["state"] != expectedState) {
+            miAccountChannel?.invokeMethod("event", mapOf("status" to "ERROR", "message" to "登录状态校验失败"))
+            return
+        }
+        val error = values["error"]
+        if (error != null) {
+            miAccountAccessToken = null
+            miAccountChannel?.invokeMethod("event", mapOf("status" to "ERROR", "message" to "小米账号授权被拒绝"))
+            return
+        }
+        val token = values["access_token"]
+        if (token.isNullOrEmpty()) {
+            miAccountChannel?.invokeMethod("event", mapOf("status" to "ERROR", "message" to "小米账号没有返回访问令牌"))
+            return
+        }
+        // Keep the bearer token in process memory only. Public Xiaomi API docs
+        // do not document an AuthKey exchange, so this is never called an AuthKey.
+        miAccountAccessToken = token
+        miAccountChannel?.invokeMethod("event", mapOf("status" to "AUTHORIZED"))
+    }
+
+    private fun attachMiAccount(messenger: io.flutter.plugin.common.BinaryMessenger) {
+        val api = MethodChannel(messenger, "com.chaosstudio.sync/miaccount")
+        miAccountChannel = api
+        api.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "login" -> {
+                    val clientId = call.argument<String>("clientId")?.trim().orEmpty()
+                    val redirect = call.argument<String>("redirectUri")?.trim().orEmpty()
+                    if (clientId.isEmpty() || redirect.isEmpty()) {
+                        result.error("config", "未配置 ChaosStudio 小米 OAuth client_id 或回调地址", null)
+                        return@setMethodCallHandler
+                    }
+                    val redirectUri = try { Uri.parse(redirect) } catch (_: Exception) { null }
+                    if (redirectUri == null || redirectUri.scheme != "chaosstudio" ||
+                        redirectUri.host != "oauth" || redirectUri.path != "/xiaomi") {
+                        result.error("config", "小米 OAuth 回调地址必须是 chaosstudio://oauth/xiaomi", null)
+                        return@setMethodCallHandler
+                    }
+                    val state = randomOAuthState()
+                    miAccountState = state
+                    miAccountRedirect = redirect
+                    val authorize = Uri.parse("https://account.xiaomi.com/oauth2/authorize").buildUpon()
+                        .appendQueryParameter("client_id", clientId)
+                        .appendQueryParameter("redirect_uri", redirect)
+                        .appendQueryParameter("response_type", "token")
+                        .appendQueryParameter("scope_provider", "healthkit")
+                        .appendQueryParameter("state", state)
+                        .build()
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, authorize))
+                        result.success(null)
+                    } catch (_: Exception) {
+                        miAccountState = null
+                        miAccountRedirect = null
+                        result.error("browser", "无法打开小米账号授权页面", null)
+                    }
+                }
+                "status" -> result.success(miAccountAccessToken != null)
+                "logout" -> {
+                    miAccountAccessToken = null
+                    miAccountState = null
+                    miAccountRedirect = null
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
 
     private fun attachMiWear(messenger: io.flutter.plugin.common.BinaryMessenger) {
         val api = MethodChannel(messenger, "com.chaosstudio.sync/miwear")
@@ -403,14 +507,32 @@ class MainActivity : FlutterActivity() {
                 reason = "请先在系统中配对这台手环"
                 return
             }
-            val service = device.uuids?.firstOrNull { it.uuid.toString().startsWith("00001101-") }?.uuid
-                ?: UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
-            val socket = device.createRfcommSocketToServiceRecord(service)
-            if (!current.attach(socket)) {
-                closeSocketOnly(socket)
-                return
+            val candidates = LinkedHashSet<UUID>()
+            device.uuids.orEmpty().map { it.uuid }
+                .filter { it.toString().startsWith("00001101-", ignoreCase = true) }
+                .forEach { candidates.add(it) }
+            candidates.add(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"))
+            var socket: BluetoothSocket? = null
+            var lastFailure: Exception? = null
+            for (service in candidates.take(3)) {
+                val candidate = try { device.createRfcommSocketToServiceRecord(service) }
+                catch (e: Exception) { lastFailure = e; continue }
+                if (!current.attach(candidate)) {
+                    closeSocketOnly(candidate)
+                    return
+                }
+                try {
+                    candidate.connect()
+                    socket = candidate
+                    break
+                } catch (e: Exception) {
+                    lastFailure = e
+                    closeSocketOnly(candidate)
+                }
+                if (link !== current) return
+                try { Thread.sleep(180L) } catch (_: InterruptedException) { return }
             }
-            socket.connect()
+            if (socket == null) throw lastFailure ?: java.io.IOException("无法打开小米服务串口")
             if (device.bondState != BluetoothDevice.BOND_BONDED || socket.remoteDevice.address != address) return
             val peer = MiWear(socket.outputStream, key) { stage, identity, sent, total ->
                 main.post {
@@ -576,8 +698,17 @@ class MainActivity : FlutterActivity() {
         io.shutdownNow()
         miChannel?.setMethodCallHandler(null)
         miChannel = null
+        miAccountChannel?.setMethodCallHandler(null)
+        miAccountChannel = null
+        miAccountAccessToken = null
         channel?.setMethodCallHandler(null)
         channel = null
         super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        finishMiAccountCallback(intent)
     }
 }
