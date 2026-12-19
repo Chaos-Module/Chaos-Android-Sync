@@ -164,10 +164,11 @@ Future<void> _boot(WidgetTester tester, _Session session) async {
 }
 
 void main() {
-  testWidgets('Cube 媒体从受限目录进入且没有写入入口', (tester) async {
+  for (final features in [1, 3]) {
+  testWidgets('Cube 媒体从受限目录进入且没有写入入口 (features=$features)', (tester) async {
     final files = _Files()..listResult = (path) async => [CcEntry('offlinelog', true, 0, 0)];
     final session = _Session(files, _Terminal())
-      ..cubeFeatures = 1
+      ..cubeFeatures = features
       ..accessMask = CcPerm.read | CcPerm.mediaRead | CcPerm.write | CcPerm.deleteRename;
     await tester.pumpWidget(MaterialApp(
       home: SessionScope(session: session, child: const FilesScreen()),
@@ -184,6 +185,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(files.paths.last, '/data/offlinelog');
   });
+
+  }
 
   testWidgets('Cube 仅模块授权不显示旧版终端、开发者、美化和通用文件入口', (tester) async {
     final session = _Session(_Files(), _Terminal())

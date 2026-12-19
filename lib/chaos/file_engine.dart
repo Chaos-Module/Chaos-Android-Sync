@@ -124,6 +124,9 @@ class CcAccess {
 
   bool allows(int bit) => (mask & bit) == bit;
 
+  bool allowsCaptures(CcHello hello) =>
+      granted && hello.isCubeCore && allows(CcPerm.read | CcPerm.mediaRead);
+
   bool allowsFileBrowse(CcHello hello) =>
       granted &&
       hello.hasFileBrowse &&

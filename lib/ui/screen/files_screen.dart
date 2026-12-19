@@ -40,6 +40,7 @@ class _FilesScreenState extends State<FilesScreen> {
   late final ChaosSession _session;
   late final FileEngine? _owner;
   late final bool _captures;
+  late final bool _core;
   late String _path;
   List<CcEntry>? _entries;
   bool _busy = false;
@@ -52,9 +53,10 @@ class _FilesScreenState extends State<FilesScreen> {
     super.initState();
     _session = SessionScope.read(context);
     _owner = _session.engine;
-    _captures = _session.hello?.isCubeCore == true &&
-        _session.hello?.hasFileBrowse != true;
-    _path = _captures ? '/data' : widget.startPath;
+    final hello = _session.hello;
+    _core = hello?.isCubeCore == true;
+    _captures = hello != null && _core && _session.access?.allowsFileBrowse(hello) != true;
+    _path = _core ? '/data' : widget.startPath;
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
@@ -70,8 +72,8 @@ class _FilesScreenState extends State<FilesScreen> {
     if (access == null || !access.granted || !access.allows(CcPerm.read)) {
       return null;
     }
-    if (hello != null && hello.isCubeCore && !hello.hasFileBrowse) {
-      return _captures && access.allows(CcPerm.mediaRead) ? _owner : null;
+    if (_captures) {
+      return hello != null && access.allowsCaptures(hello) ? _owner : null;
     }
     if (hello != null && !access.allowsFileBrowse(hello)) return null;
     return _owner;
@@ -253,11 +255,9 @@ class _FilesScreenState extends State<FilesScreen> {
     final access = SessionScope.of(context).access;
     final available = _engine != null;
     final canWrite = !_captures && available &&
-        (access?.allows(CcPerm.write) == true ||
-            access?.allows(CcPerm.fileWrite) == true);
+        access?.allows(_core ? CcPerm.fileWrite : CcPerm.write) == true;
     final canDelete = !_captures && available &&
-        (access?.allows(CcPerm.deleteRename) == true ||
-            access?.allows(CcPerm.fileChange) == true);
+        access?.allows(_core ? CcPerm.fileChange : CcPerm.deleteRename) == true;
     final commandBar = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -285,7 +285,7 @@ class _FilesScreenState extends State<FilesScreen> {
           children: [
             AppButton(
               style: AppButtonStyle.plain,
-              onPressed: _busy || !available || _path == (_captures ? '/data' : '/') ? null : () => _open(_parent(_path)),
+              onPressed: _busy || !available || _path == (_core ? '/data' : '/') ? null : () => _open(_parent(_path)),
               icon: const AppIcon(Icons.arrow_upward_rounded, size: 17),
               label: const Text('上一级'),
             ),

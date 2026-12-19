@@ -63,10 +63,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     // A Cube that exposes only the protected media tree still opens the file
     // page at /data for screenshots and recordings. It must not be treated as
     // a general file browser or gain write controls.
-    if (hello.isCubeCore && !hello.hasFileBrowse) {
-      return access.allows(CcPerm.mediaRead);
-    }
-    return access.allowsFileBrowse(hello);
+    return access.allowsFileBrowse(hello) || access.allowsCaptures(hello);
   }
 
   String get _connectionLabel => _session.approvalStatus ?? '已连接';
