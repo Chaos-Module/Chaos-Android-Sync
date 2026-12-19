@@ -12,6 +12,8 @@ import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
 import '../component/segmented.dart';
 
+const String miWearNativeInstallMarker = 'Chaos Mi Wear Native Install v1';
+
 class MiWearScreen extends StatefulWidget {
   const MiWearScreen({super.key});
 
@@ -248,6 +250,7 @@ class _MiWearScreenState extends State<MiWearScreen> {
         navReserve: false,
         leading: BackChevron(onTap: () => Navigator.of(context).maybePop()),
         children: [
+          const Offstage(child: Text(miWearNativeInstallMarker)),
           if (_problem case final message?) PaperCard(child: Text(message)),
           if (_stage == 'DONE')
             PaperCard(child: Text('$_version 安装器已送达。请在手环打开 Chaos 表盘完成安装。'))

@@ -192,11 +192,12 @@ def verify_native_installers(apk: Path, assets: dict[str, bytes]) -> None:
     prefix = "assets/chaos/"
     with zipfile.ZipFile(apk) as archive:
         channel = b"com.chaosstudio.sync/miwear"
+        flutter_marker = b"Chaos Mi Wear Native Install v1"
         app = "lib/arm64-v8a/libapp.so"
-        if (app not in archive.namelist() or channel not in archive.read(app)
+        if (app not in archive.namelist() or flutter_marker not in archive.read(app)
                 or not any(channel in archive.read(f) for f in archive.namelist()
                            if re.fullmatch(r"classes[0-9]*\.dex", f))):
-            raise ValueError("APK is missing the Flutter or Android Mi Wear channel")
+            raise ValueError("APK is missing the Flutter marker or Android Mi Wear channel")
         files = [e for e in archive.infolist() if e.filename.startswith(prefix) and not e.is_dir()]
         if (len(files) != len(assets)
                 or {e.filename.removeprefix(prefix): archive.read(e) for e in files} != assets):
