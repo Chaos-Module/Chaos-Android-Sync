@@ -73,6 +73,22 @@ void main() {
       expect(ProjectCodec.write(back), bytes);
     });
 
+    test('完整字集选项随字体工程保留', () {
+      final project = ChaosProject(
+        device: DeviceTarget.tenPro,
+        font: FontProject(
+          info: const PackInfo(short: '完整', display: '完整', title: '完整'),
+          sourceName: 'source.ttf',
+          source: _tinyTtf(),
+          charset: 'FULL',
+          preserve: true,
+        ),
+      );
+      final back = ProjectCodec.read(ProjectCodec.write(project));
+      expect(back.font!.charset, 'FULL');
+      expect(back.font!.preserve, isTrue);
+    });
+
     test('字体工程往返保留子集化选项', () {
       final project = ChaosProject(
         device: DeviceTarget.tenPro,

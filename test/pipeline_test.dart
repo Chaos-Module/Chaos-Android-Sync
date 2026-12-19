@@ -2,7 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:chaos_bandpack/font/charset.dart';
+import 'package:chaos_bandpack/font/font_subset.dart';
 import 'package:chaos_bandpack/icon/device_target.dart';
+import 'package:chaos_bandpack/pack/beauty_pack.dart';
+import 'package:crypto/crypto.dart';
 import 'package:chaos_bandpack/icon/icon_spec.dart';
 import 'package:chaos_bandpack/icon/lvgl_icon_codec.dart';
 import 'package:chaos_bandpack/icon/nine_icon_spec.dart';
@@ -45,6 +49,29 @@ void main() {
   final Uint8List? source = _pickFont();
 
   group('字体包端到端', () {
+    test('不精简保留原始字形、布局和字节，预览与美化包一致', () {
+      final src = File('assets/fonts/MiSans-Regular.ttf').readAsBytesSync();
+      final original = sha256.convert(src);
+      final made = FontMake.build(src, options: const Options(charset: Kind.full));
+      expect(made.report.charset, Kind.full);
+      expect(made.report.outGlyphs, made.report.srcGlyphs);
+      expect(made.report.outBytes, src.length);
+      expect(made.report.droppedTables, isEmpty);
+      expect(made.report.metrics, isNull);
+      expect(sha256.convert(made.font), original);
+      final pack = BeautyPack(
+        kind: BeautyKind.font,
+        device: DeviceTarget.tenPro,
+        name: '原字集',
+        files: {'font.ttf': made.font},
+      );
+      final decoded = BeautyPack.decode(pack.encode());
+      expect(sha256.convert(decoded.files['font.ttf']!), original);
+      expect(FontMake.build(src, preserve: true).report.charset, Kind.full);
+      expect(() => FontMake.build(Uint8List(30), options: const Options(charset: Kind.full)),
+          throwsA(isA<FontError>()));
+    });
+
     test('10 Pro: 四槽结构与字体字节都对得上', () async {
       if (source == null) return;
       final Made made = FontMake.build(source);

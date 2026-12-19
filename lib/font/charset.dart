@@ -13,7 +13,23 @@ class FontError implements Exception {
 /// 字集档位。
 /// - [simplified] 精简档：全 GB2312 + ASCII + 符号区（PC 侧一直用的那套）
 /// - [withTraditional] 保留繁体档：在精简档之上再加 Big5 常用字与次常用字
-enum Kind { simplified, withTraditional }
+/// - [full] 不精简，完整保留源文件。
+enum Kind {
+  simplified('SIMPLIFIED', '精简'),
+  withTraditional('WITH_TRADITIONAL', '含繁体'),
+  full('FULL', '不精简');
+
+  const Kind(this.projectId, this.label);
+  final String projectId;
+  final String label;
+
+  static final labels = Map<Kind, String>.unmodifiable({
+    for (final kind in values) kind: kind.label,
+  });
+
+  static Kind? fromProject(String id) =>
+      values.where((kind) => kind.projectId == id).firstOrNull;
+}
 
 /// 子集化要保留的字符集，口径与 Kotlin 侧 Charset.kt 完全一致：
 /// 全 GB2312（6763 汉字）+ ASCII 可打印 + 若干标点/符号区。
@@ -76,6 +92,9 @@ class Charset {
 
   /// 子集想要的全部字符（硬要求 + 符号区 [+ 繁体]）
   static Set<int> target(Kind kind) => _targetCache.putIfAbsent(kind, () {
+        if (kind == Kind.full) {
+          throw ArgumentError('不精简模式由源字体决定字集');
+        }
         final Set<int> out = <int>{...required, ...extraSymbols};
         if (kind == Kind.withTraditional) {
           out.addAll(big5);

@@ -31,6 +31,19 @@ Future<void> _openFontMaker(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('选择不精简后隐藏度量改写，切回精简可继续设置', (tester) async {
+    await _openFontMaker(tester);
+    final option = find.text('不精简');
+    await tester.scrollUntilVisible(option, 150, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(find.text('归一化垂直度量'), findsNothing);
+    await tester.tap(find.text('含繁体'));
+    await tester.pumpAndSettle();
+    expect(find.text('归一化垂直度量'), findsOneWidget);
+  });
+
   testWidgets('从首页打开字体制作时，页头避开状态栏', (tester) async {
     await _openFontMaker(tester);
 

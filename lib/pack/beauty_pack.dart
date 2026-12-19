@@ -63,6 +63,9 @@ final class BeautyPack {
 
   static const _magic = <int>[0x43, 0x48, 0x50, 0x31]; // CHP1
   static const _headerBytes = 8;
+  static int fontLimit(DeviceTarget device) =>
+      device == DeviceTarget.ninePro ? 8000000 : 0xffffff;
+
   static const _maxManifestBytes = 64 * 1024;
   static const _maxPayloadBytes = 32 * 1024 * 1024;
   static const _indexName = 'animations.bin';
@@ -287,9 +290,7 @@ final class BeautyPack {
     if (!seen.add(leaf.toLowerCase())) {
       throw const BeautyPackError('美化包素材文件名重复');
     }
-    final limit = isFont
-        ? (device == DeviceTarget.ninePro ? 8000000 : 0xffffff)
-        : 0x100000;
+    final limit = isFont ? fontLimit(device) : 0x100000;
     if (size < 1 || size > limit) {
       throw BeautyPackError('素材文件长度超出限制：$leaf');
     }

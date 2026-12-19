@@ -47,6 +47,44 @@ class FontSubset {
   }) {
     final Sfnt sfnt = Sfnt(src);
     final Map<int, int> cmap = sfnt.cmap();
+    if (options.charset == Kind.full) {
+      // Preserve the original sfnt, including supplementary characters,
+      // layout tables and glyphs not reachable through our BMP cmap reader.
+      final glyphs = sfnt.numGlyphs();
+      final metrics = sfnt.numHMetrics();
+      final format = sfnt.headInfo().$2;
+      if (glyphs == 0 || metrics < 1 || metrics > glyphs ||
+          (format != 0 && format != 1) ||
+          sfnt.need('hmtx').length < 2 * (glyphs + metrics)) {
+        throw FontError('字体字形或度量表无效');
+      }
+      final offsets = sfnt.locaOffsets();
+      final length = sfnt.need('glyf').length;
+      for (var i = 0; i < offsets.length; i++) {
+        if (offsets[i] < 0 || offsets[i] > length ||
+            (i > 0 && offsets[i] < offsets[i - 1])) {
+          throw FontError('字体字形偏移无效');
+        }
+      }
+      return (
+        src,
+        Report(
+          srcBytes: src.length,
+          outBytes: src.length,
+          srcGlyphs: glyphs,
+          outGlyphs: glyphs,
+          cmapChars: cmap.length,
+          gbTotal: Charset.gb2312.length,
+          charset: Kind.full,
+          traditional: Charset.traditionalHits(cmap),
+          metrics: null,
+          skippedOptional: 0,
+          keptTables: sfnt.tables.keys.toList()..sort(),
+          droppedTables: const [],
+          notes: const ['已保留源字体的全部字形和原始度量'],
+        ),
+      );
+    }
 
     final int missN = Charset.missingRequiredCount(cmap);
     if (missN > 0) {

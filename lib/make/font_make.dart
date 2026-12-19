@@ -24,29 +24,10 @@ abstract final class FontMake {
     Options options = const Options(),
     bool preserve = false,
   }) {
-    if (preserve) {
-      final Sfnt sfnt = Sfnt(src);
-      final Map<int, int> cmap = sfnt.cmap();
-      return Made(
-        font: src,
-        report: Report(
-          srcBytes: src.length,
-          outBytes: src.length,
-          srcGlyphs: sfnt.numGlyphs(),
-          outGlyphs: sfnt.numGlyphs(),
-          cmapChars: cmap.length,
-          gbTotal: Charset.gb2312.length,
-          charset: options.charset,
-          traditional: Charset.traditionalHits(cmap),
-          metrics: null,
-          skippedOptional: 0,
-          keptTables: sfnt.tables.keys.toList()..sort(),
-          droppedTables: const <String>[],
-          notes: const <String>['保留导入投递包的字体字节，未再次裁剪或归一化'],
-        ),
-      );
-    }
-    final (Uint8List out, Report report) = FontSubset.subset(src, options: options);
+    final (Uint8List out, Report report) = FontSubset.subset(
+      src,
+      options: preserve ? const Options(charset: Kind.full) : options,
+    );
     return Made(font: out, report: report);
   }
 

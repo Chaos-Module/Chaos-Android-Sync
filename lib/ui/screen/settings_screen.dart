@@ -82,19 +82,18 @@ class SettingsScreen extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 10, bottom: 6),
                 child: Segmented<Kind>(
                   value: prefs.defaultKind,
-                  items: const <Kind, String>{
-                    Kind.simplified: '精简',
-                    Kind.withTraditional: '含繁体',
-                  },
+                  items: Kind.labels,
                   onChanged: prefs.setDefaultKind,
                 ),
               ),
-              const Divider(height: 24),
-              SettingToggle(
-                value: prefs.defaultNormalize,
-                onChanged: prefs.setDefaultNormalize,
-                title: '归一化垂直度量',
-              ),
+              if (prefs.defaultKind != Kind.full) ...[
+                const Divider(height: 24),
+                SettingToggle(
+                  value: prefs.defaultNormalize,
+                  onChanged: prefs.setDefaultNormalize,
+                  title: '归一化垂直度量',
+                ),
+              ],
             ],
           ),
         ),

@@ -15,7 +15,7 @@ import '../../chaos/beauty_sync.dart';
 import '../../chaos/delivery.dart' show DeliveryState, DeliveryTicket;
 import '../../chaos/session.dart' show ChaosSession;
 import '../../chaos/session_scope.dart';
-import '../../font/charset.dart' show Charset, Kind;
+import '../../font/charset.dart' show Kind;
 import '../../icon/device_target.dart';
 import '../../font/font_subset.dart' show MissingCharsError, Options;
 import '../../make/font_make.dart';
@@ -64,7 +64,7 @@ class _FontScreenState extends State<FontScreen> {
 
   Kind _charset = Kind.simplified;
   bool _normalize = true;
-  bool _preserve = false;
+  bool get _full => _charset == Kind.full;
 
   Made? _made;
   Uint8List? _previewPng;
@@ -123,9 +123,10 @@ class _FontScreenState extends State<FontScreen> {
       _sourceName = project.sourceName;
       _source = project.source;
       _device = device;
-      _charset = project.charset == 'WITH_TRADITIONAL' ? Kind.withTraditional : Kind.simplified;
+      _charset = project.preserve
+          ? Kind.full
+          : Kind.fromProject(project.charset) ?? Kind.simplified;
       _normalize = project.normalize;
-      _preserve = project.preserve;
       _pre = null;
       _made = null;
       _previewPng = null;
@@ -142,7 +143,7 @@ class _FontScreenState extends State<FontScreen> {
   Future<void> _precheck(Uint8List src) async {
     try {
       final Precheck pre = await Isolate.run(() => FontMake.precheck(src));
-      if (mounted) setState(() => _pre = pre);
+      if (mounted && identical(src, _source)) setState(() => _pre = pre);
     } catch (_) {
       // 预检只影响提示, 失败不挡路(真正的失败会在生成时报出来)。
     }
@@ -157,9 +158,9 @@ class _FontScreenState extends State<FontScreen> {
       info: PackInfo(short: _labelText, display: _packText, title: _titleText),
       sourceName: _sourceName,
       source: src,
-      charset: _charset == Kind.withTraditional ? 'WITH_TRADITIONAL' : 'SIMPLIFIED',
+      charset: _charset.projectId,
       normalize: _normalize,
-      preserve: _preserve,
+      preserve: _full,
     );
     _seen = project;
     store.setDevice(_device);
@@ -208,7 +209,10 @@ class _FontScreenState extends State<FontScreen> {
 
   String? get _titleProblem => TitleText.validate(_titleText);
 
-  bool get _canBuild => _source != null && _labelProblem == null && !_busy;
+  bool get _tooLarge => _full &&
+      (_source?.length ?? 0) > BeautyPack.fontLimit(_device);
+  bool get _canBuild =>
+      _source != null && !_tooLarge && _labelProblem == null && !_busy;
 
   void _updateSubsetOptions(VoidCallback change) {
     if (_busy) return;
@@ -291,12 +295,10 @@ class _FontScreenState extends State<FontScreen> {
     try {
       final Kind charset = _charset;
       final bool normalize = _normalize;
-      final bool preserve = _preserve;
       final Made made = await Isolate.run(
         () => FontMake.build(
           src,
           options: Options(charset: charset, normalizeMetrics: normalize),
-          preserve: preserve,
         ),
       );
       final Uint8List blob = await PreviewFactory.fontBlob(_titleText);
@@ -313,7 +315,7 @@ class _FontScreenState extends State<FontScreen> {
     } on MissingCharsError catch (e) {
       _fail('缺字: ${e.readable}');
     } catch (e) {
-      _fail('子集化失败: ${e}');
+      _fail('字体制作失败: ${e}');
     }
   }
 
@@ -497,7 +499,7 @@ class _FontScreenState extends State<FontScreen> {
                       _Chip(label: '繁体 ${_pre!.traditional}', ok: true),
                   ],
                 ),
-                if (!_pre!.ok) ...<Widget>[
+                if (!_pre!.ok && !_full) ...<Widget>[
                   const SizedBox(height: 8),
                   Text(
                     '这套字库缺必需字（GB2312 + ASCII + CJK 标点）: ${_pre!.sampleText}…',
@@ -519,7 +521,7 @@ class _FontScreenState extends State<FontScreen> {
                   DeviceTarget.ninePro: '9 Pro',
                 },
                 onChanged: (DeviceTarget v) {
-                  if (!_busy) setState(() => _device = v);
+                  if (v != _device) _updateSubsetOptions(() => _device = v);
                 },
               ),
               const SizedBox(height: 8),
@@ -577,43 +579,31 @@ class _FontScreenState extends State<FontScreen> {
             ],
           ),
         ),
-        const SectionLabel('子集化'),
+        const SectionLabel('字集'),
         PaperCard(
           child: Column(
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Segmented(
-                      value: _charset,
-                      items: const <Kind, String>{
-                        Kind.simplified: '精简',
-                        Kind.withTraditional: '含繁体',
-                      },
-                      onChanged: (Kind v) => _updateSubsetOptions(() => _charset = v),
-                    ),
-                  ),
-                ],
+              Segmented<Kind>(
+                value: _charset,
+                items: Kind.labels,
+                onChanged: (v) => _updateSubsetOptions(() => _charset = v),
               ),
-              const SizedBox(height: 6),
-              SettingToggle(
-                value: _normalize,
-                onChanged: _busy ? null : (bool v) => _updateSubsetOptions(() => _normalize = v),
-                title: '归一化垂直度量',
-              ),
-              SettingToggle(
-                value: _preserve,
-                onChanged: _busy ? null : (bool v) => _updateSubsetOptions(() => _preserve = v),
-                title: '保留原始字节',
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '必需字集 ${Charset.required.length ~/ 1000}k；含繁体再 +${Charset.big5.length ~/ 1000}k。'
-                  '只打包字集范围内的字形。',
-                  style: theme.textTheme.bodySmall?.copyWith(color: tone.muted),
+              if (!_full) ...[
+                const SizedBox(height: 6),
+                SettingToggle(
+                  value: _normalize,
+                  onChanged: _busy ? null : (v) => _updateSubsetOptions(() => _normalize = v),
+                  title: '归一化垂直度量',
                 ),
-              ),
+              ],
+              if (_tooLarge)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    '原字体超过 ${_device.label} 的大小上限（${BeautyPack.fontLimit(_device)} 字节），请选择精简字集或更小的字体。',
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                  ),
+                ),
             ],
           ),
         ),

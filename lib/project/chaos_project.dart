@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
+import '../font/charset.dart' show Kind;
 import '../font/sfnt.dart';
 import '../icon/animated_icons.dart';
 import '../icon/device_target.dart';
@@ -148,7 +149,7 @@ abstract final class ProjectCodec {
     if (font != null) {
       Sfnt(font.source);
       _checkText(font.sourceName);
-      if (font.charset != 'SIMPLIFIED' && font.charset != 'WITH_TRADITIONAL') {
+      if (Kind.fromProject(font.charset) == null) {
         throw ProjectError('工程字集不支持');
       }
       files['font/source.ttf'] = font.source;
@@ -284,7 +285,7 @@ abstract final class ProjectCodec {
       final Uint8List source = payload(fontRow);
       Sfnt(source);
       final String charset = fontRow['charset'] as String;
-      if (charset != 'SIMPLIFIED' && charset != 'WITH_TRADITIONAL') {
+      if (Kind.fromProject(charset) == null) {
         throw ProjectError('工程字集不支持');
       }
       font = FontProject(
