@@ -26,6 +26,7 @@ import '../../pack/official_core_modules.dart';
 import '../../pack/imported_core_module.dart';
 import '../component/core_module_sheet.dart';
 import 'files_screen.dart';
+import 'mi_wear_screen.dart';
 import 'nsh_screen.dart';
 import '../component/maker_scaffold.dart';
 import '../component/paper_card.dart';
@@ -175,6 +176,26 @@ class _DeviceScreenState extends State<DeviceScreen> {
       ],
       children: <Widget>[
         if (_session.error case final error?) FeedbackBanner(ActionFeedback.error(error)),
+        if (Platform.isAndroid && !_ready && !_session.isConnecting)
+          PaperCard(
+            child: SettingRow(
+              title: '安装 Chaos',
+              subtitle: '小米原生连接 · Full / Little',
+              trailing: const AppIcon(AppIcons.device, size: 22),
+              onTap: _busy || _session.releasing || _session.searching || _session.pairing ||
+                      _session.state == LinkState.scanning
+                  ? null
+                  : () => Navigator.of(context).push(
+                      makerRoute(context,
+                        label: '安装 Chaos',
+                        page: const MiWearScreen(),
+                        tone: (_) => tone,
+                        session: _session,
+                        project: ProjectScope.read(context),
+                      ),
+                    ),
+            ),
+          ),
         _linkCard(tone),
         if (_notes[_DeviceAction.link] case final note?) FeedbackBanner(note),
         if (_ready) ...<Widget>[

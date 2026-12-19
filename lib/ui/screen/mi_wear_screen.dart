@@ -1,0 +1,295 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../chaos/session.dart';
+import '../../chaos/session_scope.dart';
+import '../component/app_controls.dart';
+import '../component/app_icons.dart';
+import '../component/back_chevron.dart';
+import '../component/maker_scaffold.dart';
+import '../component/paper_card.dart';
+import '../component/segmented.dart';
+
+class MiWearScreen extends StatefulWidget {
+  const MiWearScreen({super.key});
+
+  @override
+  State<MiWearScreen> createState() => _MiWearScreenState();
+}
+
+class _MiWearScreenState extends State<MiWearScreen> {
+  static const _api = MethodChannel('com.chaosstudio.sync/miwear');
+  final _key = TextEditingController();
+  BandDevice? _selected;
+  int _token = 0;
+  String _stage = '';
+  String _edition = 'little';
+  String? _problem;
+  Map<Object?, Object?> _info = {};
+  bool get _active => _token != 0;
+  bool get _ready => _stage == 'READY';
+  bool get _eligible => _ready && _info['eligible'] == true;
+  String get _version => _edition == 'little' ? 'Little' : 'Full';
+
+  @override
+  void initState() {
+    super.initState();
+    _api.setMethodCallHandler(_receive);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(SessionScope.read(context).scan());
+    });
+  }
+
+  @override
+  void dispose() {
+    _api.setMethodCallHandler(null);
+    _key.clear();
+    _key.dispose();
+    if (_active) unawaited(_close(_token));
+    super.dispose();
+  }
+
+  Future<void> _close(int token) async {
+    try {
+      await _api.invokeMethod<void>('close', {'token': token});
+    } on PlatformException {
+      // Activity teardown also closes the owning socket.
+    }
+  }
+
+  Future<void> _receive(MethodCall call) async {
+    if (!mounted || !_active || call.method != 'event') return;
+    final event = call.arguments as Map<Object?, Object?>;
+    if (event['token'] != _token) return;
+    setState(() {
+      _info = event;
+      _stage = event['stage'] as String;
+      if (_stage == 'ERROR' || _stage == 'DONE') {
+        _token = 0;
+        _problem = event['error'] as String?;
+      }
+    });
+  }
+
+  void _cancel([String? issue]) {
+    final old = _token;
+    setState(() {
+      _stage = '';
+      _token = 0;
+      _problem = issue;
+      _info = {};
+    });
+    if (old != 0) unawaited(_close(old));
+  }
+
+  Future<void> _connect() async {
+    final address = _selected?.address;
+    if (_active || address == null) return;
+    final raw = _key.text.trim().replaceFirst(RegExp(r'^0[xX]'), '');
+    if (!RegExp(r'^[0-9a-fA-F]{32}$').hasMatch(raw)) {
+      setState(() => _problem = 'AuthKey 应为 32 位十六进制字符');
+      return;
+    }
+    final bytes = Uint8List(16);
+    for (int i = 0; i < 16; i++) {
+      bytes[i] = int.parse(raw.substring(2 * i, 2 * i + 2), radix: 16);
+    }
+    FocusScope.of(context).unfocus();
+    _key.clear();
+    final token = DateTime.now().microsecondsSinceEpoch;
+    setState(() {
+      _problem = null;
+      _stage = 'CONNECT';
+      _token = token;
+    });
+    try {
+      await _api.invokeMethod<void>(
+          'connect', {'address': address, 'key': bytes, 'token': token});
+    } on PlatformException catch (e) {
+      if (mounted && token == _token) _cancel(e.message ?? '无法连接小米服务');
+    } finally {
+      bytes.fillRange(0, bytes.length, 0);
+    }
+  }
+
+  Future<void> _install() async {
+    if (!_eligible) return;
+    final token = _token;
+    final approved = await showAppConfirmation(
+        context: context,
+        title: '安装 Chaos $_version？',
+        message: '将发送到 ${_selected!.name}，同一编号的旧安装器会被替换。',
+        action: '确认安装');
+    if (approved != true || !mounted || token != _token || !_eligible) return;
+    setState(() => _stage = 'CHECK');
+    try {
+      await _api
+          .invokeMethod<void>('install', {'token': token, 'edition': _edition});
+    } on PlatformException catch (e) {
+      if (mounted && token == _token) _cancel(e.message ?? '安装已停止');
+    }
+  }
+
+  Widget _pick(ChaosSession session) {
+    final busy = session.searching ||
+        session.pairing ||
+        session.releasing ||
+        session.state == LinkState.scanning ||
+        session.isConnecting ||
+        session.isReady;
+    final selected = _selected != null && session.devices.contains(_selected);
+    return PaperCard(
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SectionLabel('选择手环'),
+      for (final d in session.devices)
+        SettingRow(
+            title: d.name,
+            subtitle: d.address,
+            trailing:
+                d == _selected ? const AppIcon(AppIcons.ok, size: 20) : null,
+            onTap: busy
+                ? null
+                : () {
+                    if (d != _selected) _key.clear();
+                    setState(() {
+                      _selected = d;
+                      _problem = null;
+                    });
+                  }),
+      for (final peer in session.peers.where((p) =>
+          !p.paired && !session.devices.any((d) => d.address == p.address)))
+        SettingRow(
+            title: peer.name,
+            subtitle: peer.address,
+            trailing: const Text('配对'),
+            onTap: busy
+                ? null
+                : () async {
+                    try {
+                      final paired = await session.pair(peer);
+                      if (!mounted) return;
+                      _key.clear();
+                      setState(() {
+                        _selected = paired
+                            ? session.devices
+                                .firstWhere((d) => d.address == peer.address)
+                            : null;
+                        _problem = paired ? null : '配对未完成';
+                      });
+                    } catch (_) {
+                      if (mounted) setState(() => _problem = '系统配对失败，请重试');
+                    }
+                  }),
+      AppButton(
+          style: AppButtonStyle.plain,
+          onPressed: busy ? null : () => session.search(),
+          label: Text(session.searching
+              ? '正在搜索…'
+              : session.pairing
+                  ? '等待配对…'
+                  : '搜索附近设备')),
+      if (session.error case final error?) Text(error),
+      if (selected) ...[
+        const SizedBox(height: 12),
+        TextField(
+            controller: _key,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            autofillHints: null,
+            decoration: const InputDecoration(
+                labelText: 'AuthKey', hintText: '32 位十六进制字符'),
+            onSubmitted: busy ? null : (_) => _connect()),
+        const SizedBox(height: 12),
+        const Text('使用已绑定手环的 AuthKey，仅用于本次连接。'),
+        const SizedBox(height: 16),
+        AppButton(
+            onPressed: busy ? null : _connect, label: const Text('验证并连接')),
+      ],
+    ]));
+  }
+
+  Widget _progress() {
+    final count = _info['total'] as int? ?? 0;
+    final done = _info['sent'] as int? ?? 0;
+    final percent = count == 0 ? null : (done / count).clamp(0.0, 1.0);
+    final title = switch (_stage) {
+      'PROOF' || 'CONFIRM' => '验证 AuthKey',
+      'DEVICE' => '读取设备信息',
+      'CHECK' => '复核设备和安装器',
+      'FACE' || 'MASS' => '等待手环准备',
+      'SEND' => '正在传输 $_version · ${((percent ?? 0) * 100).floor()}%',
+      'RESULT' => '等待手环确认安装',
+      _ => '连接小米服务',
+    };
+    return PaperCard(
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(title),
+      const SizedBox(height: 16),
+      LinearProgressIndicator(value: _stage == 'SEND' ? percent : null),
+    ]));
+  }
+
+  String _value(String key) {
+    final value = _info[key] as String?;
+    return value == null || value.isEmpty ? '未返回' : value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = SessionScope.of(context);
+    return MakerScaffold(
+        title: '安装 Chaos',
+        navReserve: false,
+        leading: BackChevron(onTap: () => Navigator.of(context).maybePop()),
+        children: [
+          if (_problem case final message?) PaperCard(child: Text(message)),
+          if (_stage == 'DONE')
+            PaperCard(child: Text('$_version 安装器已送达。请在手环打开 Chaos 表盘完成安装。'))
+          else if (!_active)
+            _pick(session)
+          else if (_ready) ...[
+            PaperCard(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                  const SectionLabel('手环信息'),
+                  SettingRow(title: '型号', subtitle: _value('model')),
+                  SettingRow(title: '产品标识', subtitle: _value('product')),
+                  SettingRow(title: '固件版本', subtitle: _value('firmware')),
+                ])),
+            if (!_eligible)
+              const PaperCard(
+                  child:
+                      Text('设备信息不完整或版本不符，已禁止安装。仅支持国行小米手环 10 Pro，固件 3.101.043。'))
+            else
+              PaperCard(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                    Segmented<String>(
+                        value: _edition,
+                        items: const {'little': 'Little', 'full': 'Full'},
+                        onChanged: (v) => setState(() => _edition = v)),
+                    const SizedBox(height: 12),
+                    Text(_edition == 'little'
+                        ? '仅安装 Core，模块可按需添加'
+                        : '包含 Core 和全部官方 Cube 模块'),
+                    const SizedBox(height: 18),
+                    AppButton(onPressed: _install, label: Text('安装 $_version')),
+                  ])),
+          ] else
+            _progress(),
+          if (_active)
+            AppButton(
+                style: AppButtonStyle.plain,
+                onPressed: () => _cancel(),
+                label: Text(_ready ? '断开' : '断开连接并停止等待')),
+        ]);
+  }
+}

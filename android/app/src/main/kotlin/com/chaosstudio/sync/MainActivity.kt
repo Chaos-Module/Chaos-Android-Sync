@@ -44,7 +44,9 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     // Only the main thread publishes a connection or replies to Flutter.
     // Workers retain their own socket, never the next connection's streams.
-    private class Link(var opening: MethodChannel.Result?) {
+    private class Link(var opening: MethodChannel.Result?, val miToken: Long = 0) {
+        @Volatile var mi: MiWear? = null
+        var eligible = false
         var output: OutputStream? = null
         private var socket: BluetoothSocket? = null
         private var cancelled = false
@@ -73,6 +75,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         documentExports = DocumentExports(this, messenger, io)
+        attachMiWear(messenger)
         val ch = MethodChannel(messenger, CHANNEL)
         channel = ch
         ch.setMethodCallHandler { call, result ->
@@ -318,6 +321,133 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var miChannel: MethodChannel? = null
+
+    private fun attachMiWear(messenger: io.flutter.plugin.common.BinaryMessenger) {
+        val api = MethodChannel(messenger, "com.chaosstudio.sync/miwear")
+        miChannel = api
+        api.setMethodCallHandler { call, result ->
+            val token = call.argument<Long>("token") ?: 0L
+            val current = link?.takeIf { token > 0 && it.miToken == token }
+            when (call.method) {
+                "connect" -> {
+                    val key = call.argument<ByteArray>("key")
+                    val address = call.argument<String>("address").orEmpty()
+                    val radio = adapter
+                    val error = when {
+                        token <= 0 || key?.size != 16 || !BluetoothAdapter.checkBluetoothAddress(address) ->
+                            "请选择手环并填写 32 位十六进制 AuthKey"
+                        link != null || scanResult != null || pairResult != null -> "蓝牙正忙"
+                        radio == null || adapterState() != "on" -> "请检查蓝牙和连接权限"
+                        else -> null
+                    }
+                    if (error != null || key == null || radio == null) {
+                        key?.fill(0)
+                        result.error("connect", error ?: "无法连接", null)
+                    } else {
+                        val pending = Link(null, token)
+                        link = pending
+                        miTimeout(pending, "未连接到小米服务，请检查配对并断开其他连接", 20000)
+                        io.execute { miReadLoop(pending, radio, address, key) }
+                        result.success(null)
+                    }
+                }
+                "install" -> {
+                    val edition = call.argument<String>("edition")
+                    val peer = current?.mi
+                    if (current == null || peer == null || !current.eligible ||
+                        (edition != "full" && edition != "little")) {
+                        result.error("install", "设备或固件不匹配，禁止安装", null)
+                    } else {
+                        current.eligible = false
+                        miTimeout(current, "读取安装器超时", 15000)
+                        io.execute {
+                            try {
+                                val index = assets.open("chaos/index.json").bufferedReader().use {
+                                    org.json.JSONObject(it.readText())
+                                }
+                                require(index.getString("id") == MiInstaller.ID &&
+                                    index.getString("ap") == MiInstaller.AP &&
+                                    index.getString("target") == MiInstaller.TARGET)
+                                val item = index.getJSONObject(edition)
+                                val image = assets.open("chaos/chaos-$edition.bin").use { it.readBytes() }
+                                require(item.getInt("size") == image.size)
+                                peer.install(MiInstaller(edition, image, item.getString("sha256")))
+                            } catch (_: Exception) {
+                                main.post { endLink(current, "安装器校验或设备复核失败") }
+                            }
+                        }
+                        result.success(null)
+                    }
+                }
+                "close" -> {
+                    current?.let { endLink(it, "已取消", manual = true) }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun miTimeout(current: Link, reason: String, ms: Long) {
+        main.removeCallbacksAndMessages(current)
+        main.postAtTime({ endLink(current, reason) }, current, SystemClock.uptimeMillis() + ms)
+    }
+
+    private fun miReadLoop(current: Link, radio: BluetoothAdapter, address: String, key: ByteArray) {
+        var reason = "小米服务已断开，请检查蓝牙或断开其他同步器"
+        try {
+            try { radio.cancelDiscovery() } catch (_: SecurityException) {}
+            val device = radio.getRemoteDevice(address)
+            if (device.bondState != BluetoothDevice.BOND_BONDED || device.address != address) {
+                reason = "请先在系统中配对这台手环"
+                return
+            }
+            val service = device.uuids?.firstOrNull { it.uuid.toString().startsWith("00001101-") }?.uuid
+                ?: UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
+            val socket = device.createRfcommSocketToServiceRecord(service)
+            if (!current.attach(socket)) {
+                closeSocketOnly(socket)
+                return
+            }
+            socket.connect()
+            if (device.bondState != BluetoothDevice.BOND_BONDED || socket.remoteDevice.address != address) return
+            val peer = MiWear(socket.outputStream, key) { stage, identity, sent, total ->
+                main.post {
+                    if (link !== current) return@post
+                    val eligible = identity?.eligible() == true
+                    current.eligible = stage == "READY" && eligible
+                    miChannel?.invokeMethod("event", mapOf(
+                        "token" to current.miToken, "stage" to stage,
+                        "model" to identity?.model, "product" to identity?.product,
+                        "firmware" to identity?.firmware, "eligible" to eligible,
+                        "sent" to sent, "total" to total
+                    ))
+                    when (stage) {
+                        "DONE" -> endLink(current, "完成", manual = true)
+                        "READY" -> miTimeout(current, "连接已闲置，请重新验证", 180000)
+                        "RESULT" -> miTimeout(current, "未收到安装回执，请在手环查看表盘列表", 60000)
+                        "SEND" -> miTimeout(current, "传输中断，请重新连接", 20000)
+                        else -> miTimeout(current, "手环未回复，请检查固件及连接状态", 25000)
+                    }
+                }
+            }
+            current.mi = peer
+            peer.use { it.run(socket.inputStream) }
+        } catch (e: MiWear.Failure) {
+            reason = e.message ?: "手环拒绝了本次操作"
+        } catch (e: SecurityException) {
+            reason = if (e.message == "AuthKey 与手环不匹配") "AuthKey 与手环不匹配" else "请检查蓝牙权限"
+        } catch (e: java.io.IOException) {
+            if (e.message?.startsWith("手环拒绝安装") == true) reason = e.message!!
+        } catch (_: Exception) {
+            reason = "无法完成小米服务验证"
+        } finally {
+            key.fill(0)
+            main.post { endLink(current, reason) }
+        }
+    }
+
     private fun connect(address: String, uuid: String, result: MethodChannel.Result) {
         if (!BluetoothAdapter.checkBluetoothAddress(address) || uuid.isEmpty()) {
             result.error("argument", "蓝牙地址或服务标识无效", null)
@@ -417,6 +547,12 @@ class MainActivity : FlutterActivity() {
         link = null
         main.removeCallbacksAndMessages(current)
         current.retire()?.let { closeSocketOnly(it) }
+        if (current.miToken != 0L) {
+            if (!manual) miChannel?.invokeMethod("event", mapOf(
+                "token" to current.miToken, "stage" to "ERROR", "error" to reason
+            ))
+            return
+        }
         val pending = current.opening
         current.opening = null
         current.output = null
@@ -425,7 +561,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun disconnect(result: MethodChannel.Result) {
-        link?.let { endLink(it, "已取消连接", manual = true) }
+        link?.takeIf { it.miToken == 0L }?.let { endLink(it, "已取消连接", manual = true) }
         result.success(null)
     }
 
@@ -438,6 +574,8 @@ class MainActivity : FlutterActivity() {
         documentExports?.close()
         documentExports = null
         io.shutdownNow()
+        miChannel?.setMethodCallHandler(null)
+        miChannel = null
         channel?.setMethodCallHandler(null)
         channel = null
         super.onDestroy()
