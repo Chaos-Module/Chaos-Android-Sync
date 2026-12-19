@@ -81,6 +81,7 @@ abstract final class CcPerm {
   static const int devMode = 8; // 默认关
   static const int control = 16; // 预留
   static const int nsh = 32; // 默认关
+  static const int mediaRead = 64; // 仅 CUBE 扩展协议，独立授权
 
   static const List<(int, String)> all = [
     (read, '读取文件'),

@@ -31,7 +31,8 @@ class CcEntry {
   final int mtime;
 
   @override
-  String toString() => 'CcEntry($name, dir: $isDir, size: $size, mtime: $mtime)';
+  String toString() =>
+      'CcEntry($name, dir: $isDir, size: $size, mtime: $mtime)';
 }
 
 /// 一页目录。设备按 offset/limit 分页, [total] 是整目录项数。
@@ -59,6 +60,7 @@ class CcHello {
     required this.devMode,
     required this.maxPath,
     required this.window,
+    this.coreFeatures,
   });
 
   final int version;
@@ -67,6 +69,12 @@ class CcHello {
   final bool devMode;
   final int maxPath;
   final int window;
+  final int? coreFeatures;
+
+  // Early Cube hosts had no flags and exposed only the module mailboxes.
+  bool get isCubeCore => coreFeatures != null || caps == 0;
+  bool get hasFileBrowse => !isCubeCore || ((coreFeatures ?? 0) & 1) != 0;
+  bool get hasDeveloperMode => !isCubeCore && (caps & CcCap.devMode) != 0;
 
   /// 能力位 0x20: 能收资源投递包(0x60..0x66)
   bool get hasDelivery => (caps & CcCap.delivery) != 0;
@@ -74,7 +82,7 @@ class CcHello {
   /// 能力位 0x10 在 HELLO 里是"这一端是 Android 载波"(设备按物理载波置位)
   bool get androidCarrier => (caps & 0x10) != 0;
   bool get hasRmdir => (caps & CcCap.rmdir) != 0;
-  bool get hasNsH => (caps & 0x10) != 0;
+  bool get hasNsH => !isCubeCore && (caps & CcCap.nsh) != 0;
 
   @override
   String toString() =>
@@ -103,6 +111,12 @@ class CcAccess {
   final bool granted;
 
   bool allows(int bit) => (mask & bit) == bit;
+
+  bool allowsFileBrowse(CcHello hello) =>
+      granted &&
+      hello.hasFileBrowse &&
+      allows(CcPerm.read) &&
+      (!hello.isCubeCore || allows(CcPerm.mediaRead));
 
   String get authName => switch (authState) {
         0 => '无待确认',
@@ -151,12 +165,15 @@ class FileEngine {
   CcHello? hello;
   int get transferWindow {
     final negotiated = hello;
-    return negotiated?.androidCarrier == true ? transferWindowSize(negotiated!.window) : 1;
+    return negotiated?.androidCarrier == true
+        ? transferWindowSize(negotiated!.window)
+        : 1;
   }
 
   /// 建会话。Android 载波带 'CCA1'(设备据此判别身份), 插件侧可以传空。
   Future<CcHello> handshake({bool android = true}) async {
-    final p = await client.call(CcOp.hello, android ? const [0x43, 0x43, 0x41, 0x31] : const []);
+    final p = await client.call(
+        CcOp.hello, android ? const [0x43, 0x43, 0x41, 0x31] : const []);
     if (p.length < 11) {
       throw CcException(CcOp.hello, CcStatus.bad, 'HELLO 应答只有 ${p.length} 字节');
     }
@@ -168,9 +185,19 @@ class FileEngine {
       devMode: p[4] != 0,
       maxPath: bd.getUint16(5, Endian.little),
       window: bd.getUint32(7, Endian.little),
+      coreFeatures: p.length >= 16 && bd.getUint32(11, Endian.big) == 0x43554245
+          ? p[15]
+          : null,
     );
+    if (h.version != Ccn1.version ||
+        h.chunk < 1 ||
+        h.chunk > Ccn1.chunk ||
+        h.maxPath < 1 ||
+        h.window < 1) {
+      throw CcException(CcOp.hello, CcStatus.bad, '手环返回了无效的传输参数。');
+    }
     hello = h;
-    if (h.chunk > 0 && h.chunk <= Ccn1.chunk) chunk = h.chunk;
+    chunk = h.chunk;
     return h;
   }
 
@@ -178,7 +205,8 @@ class FileEngine {
   Future<CcAccess> access() async {
     final p = await client.call(CcOp.getAccess);
     if (p.length < 13) {
-      throw CcException(CcOp.getAccess, CcStatus.bad, 'GET_ACCESS 应答只有 ${p.length} 字节');
+      throw CcException(
+          CcOp.getAccess, CcStatus.bad, 'GET_ACCESS 应答只有 ${p.length} 字节');
     }
     final bd = ByteData.sublistView(p);
     return CcAccess(
@@ -194,7 +222,8 @@ class FileEngine {
   /// 0x30: 心跳。设备用它判断对面还活着, 也顺手带回开发者模式状态。
   Future<CcPing> ping({Duration timeout = CcClient.defaultTimeout}) async {
     final p = await client.call(CcOp.ping, const [], timeout);
-    if (p.length < 8) throw CcException(CcOp.ping, CcStatus.bad, 'PING 应答只有 ${p.length} 字节');
+    if (p.length < 8)
+      throw CcException(CcOp.ping, CcStatus.bad, 'PING 应答只有 ${p.length} 字节');
     return CcPing(
       connected: p[0] != 0,
       devMode: p[1] != 0,
@@ -227,12 +256,15 @@ class FileEngine {
     bd.setUint32(ep.length, offset, Endian.little);
     req[ep.length + 4] = limit <= 0 ? 16 : (limit > 16 ? 16 : limit);
     final p = await client.call(CcOp.list, req);
-    if (p.length < 6) throw CcException(CcOp.list, CcStatus.bad, 'LIST 应答只有 ${p.length} 字节');
+    if (p.length < 6)
+      throw CcException(CcOp.list, CcStatus.bad, 'LIST 应答只有 ${p.length} 字节');
     final b = ByteData.sublistView(p);
     final total = b.getUint16(0, Endian.little);
     final off = b.getUint16(2, Endian.little);
     final count = b.getUint16(4, Endian.little);
-    if (off != offset || count > req.last || count > total - off && count != 0) {
+    if (off != offset ||
+        count > req.last ||
+        count > total - off && count != 0) {
       throw CcException(CcOp.list, CcStatus.bad, '目录分页信息无效，请刷新。');
     }
     final entries = <CcEntry>[];
@@ -281,9 +313,11 @@ class FileEngine {
 
   Future<CcStat> stat(String path) async {
     final p = await client.call(CcOp.stat, encodePath(path));
-    if (p.length < 9) throw CcException(CcOp.stat, CcStatus.bad, 'STAT 应答只有 ${p.length} 字节');
+    if (p.length < 9)
+      throw CcException(CcOp.stat, CcStatus.bad, 'STAT 应答只有 ${p.length} 字节');
     final b = ByteData.sublistView(p);
-    return CcStat(p[0] != 0, b.getUint32(1, Endian.little), b.getUint32(5, Endian.little));
+    return CcStat(p[0] != 0, b.getUint32(1, Endian.little),
+        b.getUint32(5, Endian.little));
   }
 
   Future<bool> exists(String path) async {
@@ -298,7 +332,8 @@ class FileEngine {
 
   Future<void> mkdir(String path) => client.call(CcOp.mkdir, encodePath(path));
 
-  Future<void> remove(String path) => client.call(CcOp.remove, encodePath(path));
+  Future<void> remove(String path) =>
+      client.call(CcOp.remove, encodePath(path));
 
   Future<void> rmdir(String path) => client.call(CcOp.rmdir, encodePath(path));
 
@@ -322,7 +357,8 @@ class FileEngine {
   }
 
   /// 读整个文件: OPEN_READ → 若干 READ → CLOSE_READ。
-  Future<Uint8List> readFile(String path, {UploadProgress? onProgress, int? limit}) async {
+  Future<Uint8List> readFile(String path,
+      {UploadProgress? onProgress, int? limit}) async {
     final bytes = BytesBuilder(copy: false);
     await readFileTo(path, bytes.add, onProgress: onProgress, limit: limit);
     return bytes.takeBytes();
@@ -340,7 +376,8 @@ class FileEngine {
     final p = await client.call(CcOp.openRead, encodePath(path));
     try {
       if (p.length < 4) {
-        throw CcException(CcOp.openRead, CcStatus.bad, 'OPEN_READ 应答只有 ${p.length} 字节');
+        throw CcException(
+            CcOp.openRead, CcStatus.bad, 'OPEN_READ 应答只有 ${p.length} 字节');
       }
       final size = ByteData.sublistView(p).getUint32(0, Endian.little);
       final total = limit != null && limit < size ? limit : size;
@@ -373,10 +410,12 @@ class FileEngine {
       request.setUint16(4, want, Endian.little);
       final part = await client.call(CcOp.read, request.buffer.asUint8List());
       if (part.isEmpty) {
-        throw CcException(CcOp.read, CcStatus.io, '文件在 ${offset + received} 字节处提前结束');
+        throw CcException(
+            CcOp.read, CcStatus.io, '文件在 ${offset + received} 字节处提前结束');
       }
       final count = part.length > want ? want : part.length;
-      if (received == 0 && count == length) return Uint8List.sublistView(part, 0, count);
+      if (received == 0 && count == length)
+        return Uint8List.sublistView(part, 0, count);
       block ??= Uint8List(length);
       block.setRange(received, received + count, part);
       received += count;

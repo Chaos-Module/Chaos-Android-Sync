@@ -16,7 +16,8 @@ class CcException implements Exception {
   String get statusName => CcStatus.name(status);
 
   @override
-  String toString() => 'CcException(op: 0x${op.toRadixString(16)}, $statusName)${detail.isEmpty ? '' : ': $detail'}';
+  String toString() =>
+      'CcException(op: 0x${op.toRadixString(16)}, $statusName)${detail.isEmpty ? '' : ': $detail'}';
 }
 
 /// 请求已发出，但在期限内没有收到匹配的应答。
@@ -33,8 +34,10 @@ class CcRequestTimeout extends TimeoutException {
 /// 固件侧是单线程轮询, 请求号只要**在途唯一**就行; 这里用自增 + 8 路在途
 /// (与 CC_WINDOW 一致), 超过窗口就排队等空位, 免得设备侧 RX 队列被打爆。
 class CcClient {
-  CcClient(this._transport, {this.packetIdSeed = 0x1000, this.onRequestTimeout}) {
-    _sub = _transport.incoming.listen(_onPacket, onError: _onError, onDone: _onDone);
+  CcClient(this._transport,
+      {this.packetIdSeed = 0x1000, this.onRequestTimeout}) {
+    _sub = _transport.incoming
+        .listen(_onPacket, onError: _onError, onDone: _onDone);
   }
 
   final CcTransport _transport;
@@ -63,6 +66,7 @@ class CcClient {
 
   /// 包括 BUSY 等非 OK 应答；能匹配到在途请求就说明会话还在回应。
   int get responsesReceived => _responsesReceived;
+  bool get hasPendingRequests => _inFlight.isNotEmpty;
   bool get hasWindowSlot => !isClosed && _inFlight.length < _maxInFlight;
 
   /// 一次分配 packet id 与请求号, 两者是**同一个数**: req 取 id 的低 16 位。
@@ -81,11 +85,13 @@ class CcClient {
   }
 
   /// 发一个请求并等应答。[payload] 超过 [Ccn1.maxPayload] 由调用方分块。
-  Future<CcFrame> request(int op, [
+  Future<CcFrame> request(
+    int op, [
     List<int> payload = const [],
     Duration timeout = defaultTimeout,
   ]) async {
-    if (isClosed) throw CcException(op, CcStatus.bad, _error?.toString() ?? '会话已关闭');
+    if (isClosed)
+      throw CcException(op, CcStatus.bad, _error?.toString() ?? '会话已关闭');
     while (_inFlight.length >= _maxInFlight) {
       await _inFlight.first.future;
       if (isClosed) {
@@ -121,7 +127,8 @@ class CcClient {
   }
 
   /// 发一个请求, 断言状态是 OK, 返回 payload
-  Future<Uint8List> call(int op, [
+  Future<Uint8List> call(
+    int op, [
     List<int> payload = const [],
     Duration timeout = defaultTimeout,
   ]) async {
@@ -134,7 +141,12 @@ class CcClient {
   void fireAndForget(int op, [List<int> payload = const []]) {
     if (isClosed) return;
     final (int packetId, int req) = _allocIds();
-    final frame = ccEncode(flags: Ccn1.flagRequest, op: op, status: CcStatus.ok, req: req, payload: payload);
+    final frame = ccEncode(
+        flags: Ccn1.flagRequest,
+        op: op,
+        status: CcStatus.ok,
+        req: req,
+        payload: payload);
     _transport.send(PbEnvelope.wrap(frame, packetId));
   }
 
@@ -157,7 +169,8 @@ class CcClient {
     }
     if (frame.flags != Ccn1.flagResponse) return;
     final waiter = _pending[frame.req];
-    if (waiter == null || waiter.op != frame.op || waiter.done.isCompleted) return;
+    if (waiter == null || waiter.op != frame.op || waiter.done.isCompleted)
+      return;
     _pending.remove(frame.req);
     _responsesReceived++;
     waiter.done.complete(frame);
