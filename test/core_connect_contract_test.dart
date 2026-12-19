@@ -136,7 +136,7 @@ void main() {
     final entries = await engine.listAll(root);
     expect(entries.single.size, data.length);
     expect(entries.single.isDir, isFalse);
-    final path = '$root/' + entries.single.name;
+    final path = '$root/${entries.single.name}';
     expect((await engine.stat(path)).size, data.length);
     expect(await engine.readFile(path), data);
     await expectLater(

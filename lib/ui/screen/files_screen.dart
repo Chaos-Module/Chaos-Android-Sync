@@ -61,11 +61,15 @@ class _FilesScreenState extends State<FilesScreen> {
   // action to a subsequently connected device.
   FileEngine? get _engine {
     if (!_session.isReady || _session.releasing || _session.measuring ||
-        !identical(_owner, _session.engine)) return null;
+        !identical(_owner, _session.engine)) {
+      return null;
+    }
     final access = _session.access;
     final hello = _session.hello;
     if (access == null || !access.granted || !access.allows(CcPerm.read) ||
-        (hello != null && !access.allowsFileBrowse(hello))) return null;
+        (hello != null && !access.allowsFileBrowse(hello))) {
+      return null;
+    }
     return _owner;
   }
 
