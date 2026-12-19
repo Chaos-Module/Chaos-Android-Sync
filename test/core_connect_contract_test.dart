@@ -124,10 +124,13 @@ void main() {
     final access = await engine.access();
     expect(hello.isCubeCore && hello.hasFileBrowse && hello.androidCarrier,
         isTrue);
-    expect(
-        hello.hasNsH || hello.hasDeveloperMode || hello.hasDelivery, isFalse);
+    // HELLO advertises the Core's supported services. The media-only grant
+    // still keeps the terminal and beauty-package operations unauthorized.
+    expect(hello.hasNsH, isTrue);
+    expect(hello.hasDelivery, isTrue);
+    expect(access.allows(CcPerm.nsh | CcPerm.install), isFalse);
     expect(engine.transferWindow, 4);
-    expect(access.allowsFileBrowse(hello), isTrue);
+    expect(access.allowsFileBrowse(hello), isFalse);
     expect(access.allows(CcPerm.write), isFalse);
     final data = Uint8List.fromList(List.generate(10243, (i) => i & 255));
     final echo = data.sublist(0, 2048);
