@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:chaos_bandpack/chaos/session.dart';
@@ -16,6 +17,8 @@ class _FakeSpp implements SppPlatform {
   List<({String address, String name})> bonded;
   int discoverCalls = 0;
   Object? pairError;
+  Object? discoverError;
+  Completer<void>? dial;
 
   @override
   Future<String> adapterState() async => 'on';
@@ -29,6 +32,7 @@ class _FakeSpp implements SppPlatform {
   @override
   Future<List<SppPeer>> discover({Duration timeout = const Duration(seconds: 12)}) async {
     discoverCalls++;
+    if (discoverError case final error?) throw error;
     return found;
   }
 
@@ -40,13 +44,13 @@ class _FakeSpp implements SppPlatform {
   }
 
   @override
-  Future<void> connect(String address, String uuid) async {}
+  Future<void> connect(String address, String uuid) async { await dial?.future; }
 
   @override
   Future<void> send(Uint8List bytes) async {}
 
   @override
-  Future<void> close() async {}
+  Future<void> close() async { dial?.complete(); }
 
   @override
   void setHandlers({
@@ -126,6 +130,35 @@ void main() {
     await tester.tap(find.text('再搜一次'));
     await tester.pumpAndSettle();
     expect(find.text(message), findsNothing);
+  });
+
+  testWidgets('搜索权限错误不会同时显示附近没有设备', (tester) async {
+    final fake = _FakeSpp()..discoverError = StateError('请允许扫描附近蓝牙设备');
+    final session = await boot(tester, fake);
+    await session.scan();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('搜索附近设备'));
+    await tester.pumpAndSettle();
+    expect(find.text('请允许扫描附近蓝牙设备'), findsOneWidget);
+    expect(find.textContaining('附近没有搜到新设备'), findsNothing);
+  });
+
+  testWidgets('Android 在蓝牙拨号期间也能取消并释放连接', (tester) async {
+    final fake = _FakeSpp(bonded: [(address: 'AA:BB:CC:DD:EE:02', name: '已配对设备 A')])
+      ..dial = Completer<void>();
+    final session = await boot(tester, fake);
+    await session.scan();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('已配对设备 A'));
+    await tester.pump();
+    await tester.pump();
+    expect(session.isConnecting, isTrue);
+    await tester.tap(find.text('取消连接'));
+    await tester.pumpAndSettle();
+    expect(session.isConnecting, isFalse);
+    expect(session.releasing, isFalse);
+    expect(fake.dial!.isCompleted, isTrue);
+    expect(find.text('取消连接'), findsNothing);
   });
 
   testWidgets('搜完什么都没有时给出人话, 不是空白', (WidgetTester tester) async {

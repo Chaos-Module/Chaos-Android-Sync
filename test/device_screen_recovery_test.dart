@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:chaos_bandpack/chaos/delivery.dart';
@@ -12,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _band = BandDevice(address: '00:01:02:03:04:05', name: '测试手环');
-const _root = '/data/chaos';
 
 class _Files extends Fake implements FileEngine {
   final paths = <String>[];
@@ -70,6 +68,15 @@ class _Session extends ChaosSession {
   bool _lost = false;
   bool _releasing = false;
   bool pendingApproval = false;
+  int? cubeFeatures;
+  int? accessMask;
+  bool denied = false;
+
+  @override
+  CcHello? get hello => cubeFeatures == null || _lost ? null : CcHello(
+    version: 1, chunk: 2048, caps: 0x1c, devMode: false,
+    maxPath: 254, window: 1, coreFeatures: cubeFeatures,
+  );
   int accessRefreshes = 0;
 
   @override
@@ -108,10 +115,10 @@ class _Session extends ChaosSession {
       : CcAccess(
           android: true,
           policy: CcPolicy.allow,
-          authState: pendingApproval ? 1 : 0,
-          mask: pendingApproval ? 0 : CcPerm.read | CcPerm.nsh,
+          authState: denied ? 3 : pendingApproval ? 1 : 2,
+          mask: accessMask ?? (pendingApproval ? 0 : CcPerm.read | CcPerm.nsh),
           token: 0,
-          granted: !pendingApproval,
+          granted: !pendingApproval && !denied,
         );
 
   @override
@@ -156,6 +163,41 @@ Future<void> _boot(WidgetTester tester, _Session session) async {
 }
 
 void main() {
+  testWidgets('Cube 仅模块授权不显示旧版终端、开发者、美化和通用文件入口', (tester) async {
+    final session = _Session(_Files(), _Terminal())
+      ..cubeFeatures = 1
+      ..accessMask = CcPerm.read;
+    await _boot(tester, session);
+    expect(find.text('仅查看'), findsOneWidget);
+    expect(find.text('管理模块'), findsOneWidget);
+    expect(find.text('连接测速'), findsOneWidget);
+    expect(find.text('打开文件管理'), findsNothing);
+    expect(find.text('开发者模式'), findsNothing);
+    expect(find.text('打开终端'), findsNothing);
+    expect(find.text('安装资源包'), findsNothing);
+    expect(find.textContaining('模块版本太旧'), findsNothing);
+  });
+
+  testWidgets('Cube 同时具备资料权限和能力时开放文件入口', (tester) async {
+    final session = _Session(_Files(), _Terminal())
+      ..cubeFeatures = 1
+      ..accessMask = CcPerm.read | CcPerm.mediaRead;
+    await _boot(tester, session);
+    expect(find.text('打开文件管理'), findsOneWidget);
+    expect(find.text('已授予'), findsOneWidget);
+  });
+
+  testWidgets('拒绝时不能按旧位掩码打开文件或测速，提供重新授权入口', (tester) async {
+    final session = _Session(_Files(), _Terminal())
+      ..denied = true
+      ..cubeFeatures = 1
+      ..accessMask = CcPerm.read | CcPerm.mediaRead;
+    await _boot(tester, session);
+    expect(find.text('打开文件管理'), findsNothing);
+    expect(find.text('连接测速'), findsNothing);
+    expect(find.text('重新连接并授权'), findsOneWidget);
+  });
+
   testWidgets('模块入口刷新权限并提示手环确认', (tester) async {
     final session = _Session(_Files(), _Terminal())..pendingApproval = true;
     await _boot(tester, session);

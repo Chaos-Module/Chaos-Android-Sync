@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../chaos/core_module_delivery.dart';
@@ -53,8 +52,27 @@ class _DeviceScreenState extends State<DeviceScreen> {
   Object? _operation;
   final _notes = <_DeviceAction, ActionFeedback>{};
   final _progress = <_DeviceAction, ({double? fraction, String label})>{};
-  bool get _busy => _operation != null;
+  bool get _busy => _operation != null || _session.measuring;
   bool get _ready => _readyEngine != null;
+  bool get _cube => _session.hello?.isCubeCore == true;
+  bool get _filesAllowed {
+    final access = _session.access;
+    final hello = _session.hello;
+    return access != null && access.granted &&
+        (hello == null ? access.allows(CcPerm.read) : access.allowsFileBrowse(hello));
+  }
+
+  String get _connectionLabel {
+    final access = _session.access;
+    if (access == null) return '已连接';
+    if (access.granted) return '已连接';
+    return switch (access.authState) {
+      1 => '等待手环确认…',
+      3 => '手环已拒绝',
+      4 => '确认超时',
+      _ => '尚未授权',
+    };
+  }
   /// 这一次进页面后有没有真的搜过。用来区分"还没搜"和"搜了但附近没有"。
   bool _searched = false;
 
@@ -85,6 +103,10 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final engine = _activeEngine;
     final lostLink = _ready && !identical(_readyEngine, engine);
     setState(() {
+      if (_session.access?.granted == true &&
+          _notes[_DeviceAction.modules]?.message == '请在手环上确认本次连接。') {
+        _notes.remove(_DeviceAction.modules);
+      }
       _readyEngine = engine;
       if (lostLink) {
         // 旧连接的 Future 可能还没结束，不能让它改下一条连接的界面。
@@ -124,10 +146,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
         setState(() => _notes[action] = ActionFeedback.error(message));
       }
     } finally {
-      if (current()) setState(() {
-        _operation = null;
-        _progress.remove(action);
-      });
+      if (current()) {
+        setState(() {
+          _operation = null;
+          _progress.remove(action);
+        });
+      }
     }
   }
 
@@ -161,11 +185,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
         if (_ready) ...<Widget>[
           _helloCard(tone),
           _accessCard(tone),
-          _filesCard(tone),
-          _installCard(tone),
+          if (!_cube || _filesAllowed) _filesCard(tone),
+          if (!_cube || _session.hello?.hasDelivery == true) _installCard(tone),
         ],
         _moduleCard(tone),
-        if (_ready) _nshCard(tone),
+        if (_ready && (_session.hello?.hasNsH ?? true)) _nshCard(tone),
       ],
     );
   }
@@ -174,12 +198,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final bool ready = _ready;
     final bool searching = _session.searching;
     final bool releasing = _session.releasing;
-    final bool locked = _busy || searching || releasing || _session.isConnecting ||
+    final bool locked = _busy || searching || releasing || _session.pairing || _session.isConnecting ||
         _session.state == LinkState.scanning;
     final BandDevice? reconnect = _session.state == LinkState.failed
         ? _session.reconnectDevice
         : null;
-    final bool canCancel = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows && _session.isConnecting;
+    final bool canCancel = _session.isConnecting && !releasing;
     final studio = StudioPalette.isActive(context);
     return PaperCard(
       child: Column(
@@ -190,7 +214,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             children: <Widget>[
               LinkPulse(
                 active: ready,
-                busy: _session.isConnecting || searching || releasing,
+                busy: _session.isConnecting || _session.pairing || searching || releasing,
                 size: 58,
               ),
               const SizedBox(width: 14),
@@ -220,21 +244,21 @@ class _DeviceScreenState extends State<DeviceScreen> {
                     const SizedBox(height: 4),
                     _StatusBadge(
                       label: ready
-                          ? '已连接'
+                          ? _connectionLabel
                           : releasing
                               ? '正在释放旧连接…'
                               : _session.canceling
                                   ? '正在取消…'
                                   : searching
                                       ? '正在搜索…'
-                                      : switch (_session.state) {
+                                      : _session.pairing ? '正在配对…' : switch (_session.state) {
                                           LinkState.scanning => '正在读取配对设备…',
                                           LinkState.connecting => '正在连接…',
-                                          LinkState.handshaking => '等待手环确认…',
+                                          LinkState.handshaking => '正在握手…',
                                           LinkState.failed => '未连接',
                                           _ => _session.adapter == 'on' ? '待连接' : '蓝牙不可用',
                                         },
-                      color: ready
+                      color: ready && _session.access?.granted == true
                           ? const Color(0xFF30A46C)
                           : _session.state == LinkState.failed
                               ? const Color(0xFFB3261E)
@@ -264,7 +288,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                 label: const Text('重连'),
               ),
             ),
-          if (!ready && _session.devices.isEmpty && !searching)
+          if (!ready && !searching && !_session.isConnecting)
             Align(
               alignment: Alignment.centerLeft,
               child: AppButton(style: AppButtonStyle.plain,
@@ -329,15 +353,15 @@ class _DeviceScreenState extends State<DeviceScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '请在手环的 ChaosConnect 中点「发起蓝牙配对」。',
+              '请在手环的 ChaosConnect 中点「允许发现」。',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
           ),
-        if (!searching && _searched && fresh.isEmpty)
+        if (!searching && _searched && fresh.isEmpty && _session.error == null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '附近没有搜到新设备。请确认手环停在配对页。',
+              '附近没有搜到新设备。请在手环点「允许发现」后重试。',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
           ),
@@ -345,17 +369,17 @@ class _DeviceScreenState extends State<DeviceScreen> {
           SettingRow(
             leading: AppIcon(AppIcons.device, size: 20, color: tone.muted),
             title: p.name.isEmpty ? p.address : p.name,
-            subtitle: p.name.isEmpty ? '未配对' : p.address + ' · 未配对',
+            subtitle: p.name.isEmpty ? '未配对' : '${p.address} · 未配对',
             trailing: locked
                 ? null
                 : AppButton(
                     style: AppButtonStyle.plain,
                     onPressed: () => _guard((current) async {
                       final bool ok = await _session.pair(p);
-                      if (!ok && current()) {
-                        setState(() => _notes[_DeviceAction.link] = const ActionFeedback.info(
-                          '请在系统蓝牙设置中完成配对，然后回到同步器连接。',
-                        ));
+                      if (current()) {
+                        setState(() => _notes[_DeviceAction.link] = ok
+                            ? const ActionFeedback.success('配对成功，请在已配对设备中连接手环。')
+                            : const ActionFeedback.info('请在系统蓝牙设置中完成配对，然后回到同步器连接。'));
                       }
                     }),
                     label: const Text('配对'),
@@ -377,7 +401,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
             label: Text(_searched ? '再搜一次' : '搜索附近设备'),
           ),
         ),
-        if (_session.adapter != 'on')
+        if (_session.adapter == 'off')
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(
@@ -393,6 +417,8 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final CcHello? h = _session.hello;
     if (h == null) return const SizedBox.shrink();
     final List<String> caps = <String>[
+      if (h.isCubeCore) 'Cube 模块',
+      if (h.isCubeCore && h.hasFileBrowse) '文件下载',
       if (h.hasRmdir) '递归删除',
       if (h.hasDelivery) '投递包',
       if (h.hasNsH) 'NSH',
@@ -408,7 +434,13 @@ class _DeviceScreenState extends State<DeviceScreen> {
               '协议 v${h.version} · 能力 ${caps.isEmpty ? '无' : caps.join(' / ')}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
             ),
-            if (!h.androidCarrier)
+            if (_session.access?.granted == true && (!h.isCubeCore || h.coreFeatures != null))
+              AppButton(
+                style: AppButtonStyle.plain,
+                onPressed: _busy ? null : _measure,
+                label: Text(_session.measuring ? '正在测速…' : '连接测速'),
+              ),
+            if (!h.isCubeCore && !h.androidCarrier)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
@@ -421,6 +453,21 @@ class _DeviceScreenState extends State<DeviceScreen> {
     );
   }
 
+  Future<void> _measure() => _guard((current) async {
+    final result = await _session.measureLink();
+    if (!current()) return;
+    setState(() => _notes[_DeviceAction.link] = ActionFeedback.success(
+      '往返 ${result.latencyMs.toStringAsFixed(1)} ms · 双向合计 ${result.duplexKiBps.toStringAsFixed(1)} KiB/s',
+    ));
+  });
+
+  Future<void> _reauthorize() async {
+    final device = _session.connected;
+    if (device == null || _busy || _session.releasing) return;
+    await _session.disconnect();
+    if (mounted && _session.state == LinkState.idle) await _connect(device);
+  }
+
   Widget _accessCard(PageTone tone) {
     final CcAccess? a = _session.access;
     return PaperCard(
@@ -428,42 +475,75 @@ class _DeviceScreenState extends State<DeviceScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             const SectionLabel('权限'),
-            SettingRow(
-              title: '读取文件',
-              subtitle: _permSub(a, CcPerm.read),
-              trailing: _permIcon(a, CcPerm.read),
-            ),
-            SettingRow(
-              title: '写入 / 投递',
-              subtitle: _permSub(a, CcPerm.write),
-              trailing: _permIcon(a, CcPerm.write),
-            ),
-            SettingRow(
-              title: '删除与重命名',
-              subtitle: _permSub(a, CcPerm.deleteRename),
-              trailing: _permIcon(a, CcPerm.deleteRename),
-            ),
-            SettingRow(
-              title: 'NSH 终端',
-              subtitle: _permSub(a, CcPerm.nsh),
-              trailing: _permIcon(a, CcPerm.nsh),
-            ),
-            SettingRow(
-              title: '开发者模式',
-              subtitle: a == null ? '未知' : (a.allows(CcPerm.devMode) ? '已开启' : '已关闭'),
-              trailing: AppSwitch(
-                value: a?.allows(CcPerm.devMode) ?? false,
-                onChanged: _busy || a == null ? null : (v) => _guard((_) => _session.setDevMode(v)),
-              ),
-            ),
-            if (a != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  '策略 ${_policyName(a.policy)} · 判定 ${a.authName} · 载波 ${a.android ? 'Android' : '文件桥'}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
+            if (_cube) ...[
+              if (a == null)
+                const Text('正在读取手环权限…')
+              else if (!a.granted) ...[
+                Text(switch (a.authState) {
+                  3 => '手环已拒绝本次连接。',
+                  4 => '手环确认超时。',
+                  _ => '请在手环的 ChaosConnect 中确认权限。',
+                }),
+                if (a.authState == 3 || a.authState == 4)
+                  AppButton(
+                    style: AppButtonStyle.plain,
+                    onPressed: _busy ? null : _reauthorize,
+                    label: const Text('重新连接并授权'),
+                  ),
+              ] else ...[
+                SettingRow(
+                  title: '模块管理',
+                  subtitle: a.allows(CcPerm.write | CcPerm.deleteRename)
+                      ? '可查看和投递' : a.allows(CcPerm.read) ? '仅查看' : '未授权',
                 ),
+                if (_session.hello?.hasFileBrowse == true)
+                  SettingRow(
+                    title: '文件下载',
+                    subtitle: _filesAllowed ? '已授予' : '未授权',
+                  ),
+              ],
+            ] else ...[
+              SettingRow(
+                title: '读取文件',
+                subtitle: _permSub(a, CcPerm.read),
+                trailing: _permIcon(a, CcPerm.read),
               ),
+              SettingRow(
+                title: '写入 / 投递',
+                subtitle: _permSub(a, CcPerm.write),
+                trailing: _permIcon(a, CcPerm.write),
+              ),
+              SettingRow(
+                title: '删除与重命名',
+                subtitle: _permSub(a, CcPerm.deleteRename),
+                trailing: _permIcon(a, CcPerm.deleteRename),
+              ),
+              if (_session.hello?.hasNsH ?? true)
+                SettingRow(
+                  title: 'NSH 终端',
+                  subtitle: _permSub(a, CcPerm.nsh),
+                  trailing: _permIcon(a, CcPerm.nsh),
+                ),
+              if (_session.hello?.hasDeveloperMode ?? true)
+                SettingRow(
+                  title: '开发者模式',
+                  subtitle: _session.ping?.authState == 1 ? '等待手环确认' :
+                      _permSub(a, CcPerm.devMode),
+                  trailing: AppSwitch(
+                    value: _session.developerMode,
+                    onChanged: _busy || a?.granted != true || a?.allows(CcPerm.devMode) != true
+                        ? null : (v) => _guard((_) => _session.setDevMode(v)),
+                  ),
+                ),
+              if (a != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '策略 ${_policyName(a.policy)} · 判定 ${a.authName} · 载波 ${a.android ? 'Android' : '文件桥'}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: tone.muted),
+                  ),
+                ),
+            ],
             Align(
               alignment: Alignment.centerLeft,
               child: AppButton(style: AppButtonStyle.plain,
@@ -484,12 +564,13 @@ class _DeviceScreenState extends State<DeviceScreen> {
       };
 
   String _permSub(CcAccess? a, int bit) {
-    if (a == null) return '设备没有返回权限表(旧模块)';
-    return a.allows(bit) ? '已授予' : '未授予 —— 在手环的 Chaos 应用里开';
+    if (a == null) return '未获取权限';
+    if (!a.granted) return a.authName;
+    return a.allows(bit) ? '已授予' : '未授予';
   }
 
   Widget _permIcon(CcAccess? a, int bit) {
-    final bool on = a?.allows(bit) ?? false;
+    final bool on = a?.granted == true && a!.allows(bit);
     return AppIcon(
       on ? AppIcons.ok : AppIcons.clear,
       size: 20,
@@ -498,8 +579,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
   }
 
   Widget _filesCard(PageTone tone) {
-    final CcAccess? a = _session.access;
-    final bool canRead = a?.allows(CcPerm.read) ?? false;
+    final bool canRead = _filesAllowed;
     return PaperCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -567,7 +647,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: AppButton(style: AppButtonStyle.tinted,
-              onPressed: !supported || _busy ? null : _installPack,
+              onPressed: !supported || _session.access?.granted != true || _busy ? null : _installPack,
               icon: const AppIcon(AppIcons.build, size: 18),
               label: const Text('选择美化包'),
             ),
@@ -674,7 +754,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     await _session.refreshAccess();
     if (!connected()) return;
     final access = _session.access;
-    if (access == null || !access.allows(CcPerm.read)) {
+    if (access == null || !access.granted || !access.allows(CcPerm.read)) {
       setState(() {
         _notes[_DeviceAction.modules] = ActionFeedback.info(
           access?.authState == 3 || access?.authState == 4
@@ -688,12 +768,17 @@ class _DeviceScreenState extends State<DeviceScreen> {
     _setProgress(_DeviceAction.modules, '正在检查 Core 模块');
     final watch = await delivery.watchCatalog(readOnly: readOnly);
     if (!connected()) return;
+    if (watch == null) {
+      setState(() => _notes[_DeviceAction.modules] =
+          const ActionFeedback.info('手环模块目录尚未就绪，请稍后重试。'));
+      return;
+    }
     final catalog = await OfficialCoreModules.load(watch);
     final store = await ImportedModuleStore.open();
     final imports = {
       for (final pack in await store.load())
-        if (pack.artifact.cube == (watch?.cube ?? false) &&
-            pack.artifact.target == (watch?.target ?? coreModuleTarget) &&
+        if (pack.artifact.cube == watch.cube &&
+            pack.artifact.target == watch.target &&
             !catalog.containsKey(pack.artifact.id)) pack.artifact.id: pack,
     };
     final modules = [...catalog.values, ...imports.values.map((pack) => pack.artifact)];
@@ -710,12 +795,12 @@ class _DeviceScreenState extends State<DeviceScreen> {
       builder: (_) => CoreModuleSheet(
         modules: modules,
         readOnly: readOnly,
-        watchIds: watch?.moduleIds.toSet() ?? const {},
-        compatibleIds: {for (final module in modules) if (watch?.approves(module) == true) module.id},
-        batchStatus: watch?.supportsBatchStatus == true ? delivery.statuses : null,
+        watchIds: watch.moduleIds.toSet(),
+        compatibleIds: {for (final module in modules) if (watch.approves(module)) module.id},
+        batchStatus: watch.supportsBatchStatus ? delivery.statuses : null,
         importedIds: imports.keys.toSet(),
         removeImport: (module) async {
-          if (watch?.approves(module) == true) {
+          if (watch.approves(module)) {
             final reply = await delivery.disable(module.id);
             if (reply.state != CoreModuleState.disabled) {
               throw StateError('手环尚未确认清理，手机已保留模块包。');
@@ -724,7 +809,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           await store.remove(module);
           imports.remove(module.id);
         },
-        importModules: watch == null ? null : () async {
+        importModules: () async {
           final picked = await FilePicker.platform.pickFiles(allowMultiple: true, withReadStream: true);
           if (picked == null || !connected()) return null;
           final approved = <CoreModuleArtifact>[];
@@ -737,8 +822,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
               final pack = await ImportedCoreModule.read(source);
               final module = pack.artifact;
               if (!connected()) break;
-              if (catalog.containsKey(module.id) || !watch.approves(module)) {
+              if (!watch.approves(module)) {
                 throw const FormatException('手环未批准此模块包，请核对 Core 版本和包摘要。');
+              }
+              if (catalog.containsKey(module.id)) {
+                throw const FormatException('同步器已内置此模块，可直接勾选启用。');
               }
               if (approved.any((entry) => entry.id == module.id)) continue;
               await store.save(pack);
@@ -772,7 +860,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
   }, action: _DeviceAction.modules);
 
   Widget _nshCard(PageTone tone) {
-    final bool hasNsh = _session.access?.allows(CcPerm.nsh) ?? false;
+    final bool hasNsh = _session.access?.granted == true && _session.access!.allows(CcPerm.nsh);
     final NshStatus? status = _session.nshStatus;
     return PaperCard(
       child: Column(
