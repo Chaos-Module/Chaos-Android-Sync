@@ -36,6 +36,11 @@ abstract final class BeautySync {
     if (session.hello?.hasDelivery != true || session.hello?.androidCarrier != true) {
       return '手环上的 ChaosConnect 不支持资源安装，可使用旧版投递表盘。';
     }
+    final access = session.access;
+    if (access != null && access.granted && session.hello?.isCubeCore == true &&
+        !access.allows(CcPerm.install)) {
+      return '当前连接未授予“系统美化包”权限，请在设备页按需授权。';
+    }
     return null;
   }
 
@@ -54,6 +59,9 @@ abstract final class BeautySync {
     }
     if (access.authState == 1) throw BeautyPackError('请先在手环上允许本次连接，再点「同步到手环」。');
     if (!access.granted) throw BeautyPackError('手环尚未授权本次连接，请检查手环上的连接权限。');
+    if (session.hello?.isCubeCore == true && !access.allows(CcPerm.install)) {
+      throw BeautyPackError('当前连接未授予“系统美化包”权限，请在设备页按需授权。');
+    }
     final result = await delivery.upload(
       kind: pack.kind == BeautyKind.font ? DeliveryKind.font : DeliveryKind.icon,
       name: pack.name,

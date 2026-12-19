@@ -653,6 +653,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
   Widget _installCard(PageTone tone) {
     final CcHello? h = _session.hello;
     final bool supported = h?.hasDelivery == true && h?.androidCarrier == true;
+    final bool permitted = !_cube || _session.access?.allows(CcPerm.install) == true;
     return PaperCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -664,6 +665,11 @@ class _DeviceScreenState extends State<DeviceScreen> {
               '当前固件需通过 .bin 表盘投递。',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tone.muted),
             ),
+          if (supported && !permitted)
+            Text(
+              '请在权限中开启“系统美化包”。',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tone.muted),
+            ),
           if (_notes[_DeviceAction.install] case final note?)
             Padding(padding: const EdgeInsets.only(top: 10), child: FeedbackBanner(note)),
           _operationProgress(_DeviceAction.install),
@@ -671,7 +677,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: AppButton(style: AppButtonStyle.tinted,
-              onPressed: !supported || _session.access?.granted != true || _busy ? null : _installPack,
+              onPressed: !supported || !permitted || _session.access?.granted != true || _busy ? null : _installPack,
               icon: const AppIcon(AppIcons.build, size: 18),
               label: const Text('选择美化包'),
             ),
