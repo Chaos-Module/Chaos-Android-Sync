@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,7 +21,6 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * ChaosConnect 的标准经典蓝牙 SPP 载波。
@@ -42,13 +42,28 @@ class MainActivity : FlutterActivity() {
     }
 
     private var channel: MethodChannel? = null
-    private var socket: BluetoothSocket? = null
-    private var input: InputStream? = null
-    private var output: OutputStream? = null
-    private val open = AtomicBoolean(false)
+    // Only the main thread publishes a connection or replies to Flutter.
+    // Workers retain their own socket, never the next connection's streams.
+    private class Link(var opening: MethodChannel.Result?) {
+        var output: OutputStream? = null
+        private var socket: BluetoothSocket? = null
+        private var cancelled = false
+
+        @Synchronized fun attach(candidate: BluetoothSocket): Boolean {
+            if (cancelled) return false
+            socket = candidate
+            return true
+        }
+
+        @Synchronized fun retire(): BluetoothSocket? {
+            cancelled = true
+            return socket.also { socket = null }
+        }
+    }
+    private var link: Link? = null
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
-    private var pendingPermissions: MethodChannel.Result? = null
+    private var pendingPermissions: ((Boolean) -> Unit)? = null
     private var documentExports: DocumentExports? = null
 
     private val adapter: BluetoothAdapter?
@@ -63,12 +78,17 @@ class MainActivity : FlutterActivity() {
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "adapter" -> result.success(adapterState())
-                "permissions" -> requestBluetoothPermissions(result)
+                "permissions" -> permissions(result, discovery = false) { result.success(it) }
                 "bonded" -> result.success(bondedDevices())
-                "discover" -> discover(
-                    call.argument<Int>("timeoutMs") ?: 12000,
-                    result,
-                )
+                "discover" -> permissions(result, discovery = true) { granted ->
+                    if (granted) {
+                        discover(call.argument<Int>("timeoutMs") ?: 12000, result)
+                    } else {
+                        val message = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                            "请允许同步器查找附近设备" else "搜索附近蓝牙设备需要定位权限"
+                        result.error("permission", message, null)
+                    }
+                }
                 "pair" -> pair(call.argument<String>("address").orEmpty(), result)
                 "connect" -> connect(
                     call.argument<String>("address").orEmpty(),
@@ -76,7 +96,7 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "send" -> send(call.argument<ByteArray>("bytes"), result)
-                "close" -> { closeSilently(); result.success(null) }
+                "close" -> disconnect(result)
                 else -> result.notImplemented()
             }
         }
@@ -90,36 +110,38 @@ class MainActivity : FlutterActivity() {
 
     private fun adapterState(): String {
         val a = adapter ?: return "unsupported"
-        if (!a.isEnabled) return "off"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) {
             return "unauthorized"
         }
-        return "on"
+        return if (a.isEnabled) "on" else "off"
     }
 
-    private fun requestBluetoothPermissions(result: MethodChannel.Result) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            result.success(true)
-            return
-        }
-        // 搜索附近设备要 BLUETOOTH_SCAN, 连设备要 BLUETOOTH_CONNECT —— 两个都得问。
-        // 只问 CONNECT 会出现"能看到已配对的手环, 却搜不到新的"这种半残状态。
-        val needed = arrayOf(
-            Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.BLUETOOTH_SCAN,
-        ).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+    private fun permissions(result: MethodChannel.Result, discovery: Boolean, done: (Boolean) -> Unit) {
+        val needed = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+                if (discovery) add(Manifest.permission.BLUETOOTH_SCAN)
+            } else if (discovery) {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isEmpty()) {
-            result.success(true)
+            done(true)
             return
         }
         if (pendingPermissions != null) {
             result.error("busy", "已有权限请求在进行", null)
             return
         }
-        pendingPermissions = result
-        requestPermissions(needed.toTypedArray(), PERM_CODE)
+        pendingPermissions = done
+        try {
+            requestPermissions(needed.toTypedArray(), PERM_CODE)
+        } catch (_: RuntimeException) {
+            pendingPermissions = null
+            done(false)
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -131,7 +153,7 @@ class MainActivity : FlutterActivity() {
         if (requestCode != PERM_CODE) return
         val r = pendingPermissions
         pendingPermissions = null
-        r?.success(grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED })
+        r?.invoke(grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED })
     }
 
     private fun bondedDevices(): List<Map<String, String>> {
@@ -145,6 +167,29 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun Intent.peer(): BluetoothDevice? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        }
+
+    private fun listen(receiver: BroadcastReceiver, filter: IntentFilter) {
+        // Bluetooth broadcasts may come from a privileged process outside the system UID.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(receiver, filter)
+        }
+    }
+
+    private fun unlisten(receiver: BroadcastReceiver?) {
+        if (receiver != null) {
+            try { unregisterReceiver(receiver) } catch (_: IllegalArgumentException) {}
+        }
+    }
+
     /** 搜索期间挂着的广播接收器与答复。一次只允许搜一轮。 */
     private var scanResult: MethodChannel.Result? = null
     private var scanReceiver: BroadcastReceiver? = null
@@ -154,7 +199,7 @@ class MainActivity : FlutterActivity() {
         val a = adapter
         if (a == null) { result.error("unsupported", "本机没有蓝牙适配器", null); return }
         if (!a.isEnabled) { result.error("off", "蓝牙未开启", null); return }
-        if (scanResult != null) { result.error("busy", "上一次搜索还没结束", null); return }
+        if (scanResult != null || pairResult != null || link != null) { result.error("busy", "蓝牙正忙", null); return }
         scanResult = result
 
         // 搜到的设备按地址去重: 同一个手环会随着信号强弱被重复上报好几次。
@@ -169,143 +214,194 @@ class MainActivity : FlutterActivity() {
         }
 
         val receiver = object : BroadcastReceiver() {
+            private var started = false
+
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent?.action != BluetoothDevice.ACTION_FOUND) return
-                val device: BluetoothDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-                } ?: return
-                val address = try { device.address } catch (e: SecurityException) { return }
-                val name = try { device.name } catch (e: SecurityException) { null } ?: address
-                found[address] = mapOf(
-                    "address" to address,
-                    "name" to name,
-                    "paired" to (device.bondState == BluetoothDevice.BOND_BONDED),
-                )
+                if (scanReceiver !== this) return
+                when (intent?.action) {
+                    BluetoothAdapter.ACTION_DISCOVERY_STARTED -> started = true
+                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                        if (started) finishDiscover(found.values.toList())
+                    }
+                    BluetoothDevice.ACTION_FOUND -> {
+                        try {
+                            val device = intent.peer() ?: return
+                            val address = device.address
+                            found[address] = mapOf(
+                                "address" to address,
+                                "name" to (device.name ?: address),
+                                "paired" to (device.bondState == BluetoothDevice.BOND_BONDED),
+                            )
+                        } catch (_: SecurityException) {
+                            finishDiscover(error = "搜索权限已被撤销")
+                        }
+                    }
+                }
             }
         }
-        scanReceiver = receiver
-        registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_FOUND))
-
-        val finish = Runnable { finishDiscover(found.values.toList()) }
-        scanTimeout = finish
-        main.postDelayed(finish, timeoutMs.toLong())
-
         try {
-            // cancelDiscovery 之后再 startDiscovery: 上一次没停干净的搜索会让
-            // startDiscovery 直接返回 false。
             a.cancelDiscovery()
-            if (!a.startDiscovery()) finishDiscover(found.values.toList())
-        } catch (e: SecurityException) {
-            finishDiscover(found.values.toList())
+            listen(receiver, IntentFilter(BluetoothDevice.ACTION_FOUND).apply {
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+            })
+            scanReceiver = receiver
+            val finish = Runnable { finishDiscover(found.values.toList()) }
+            scanTimeout = finish
+            main.postDelayed(finish, timeoutMs.toLong().coerceIn(1000L, 30000L))
+            if (!a.startDiscovery()) finishDiscover(error = "无法开始搜索，请检查系统蓝牙状态")
+        } catch (_: SecurityException) {
+            finishDiscover(error = "未获准搜索附近设备")
+        } catch (_: RuntimeException) {
+            finishDiscover(error = "无法启动蓝牙搜索")
         }
     }
 
-    private fun finishDiscover(peers: List<Map<String, Any>>) {
+    private fun finishDiscover(peers: List<Map<String, Any>> = emptyList(), error: String? = null) {
         val r = scanResult ?: return
         scanResult = null
         scanTimeout?.let { main.removeCallbacks(it) }
         scanTimeout = null
-        scanReceiver?.let {
-            try { unregisterReceiver(it) } catch (e: IllegalArgumentException) { /* 已经没了 */ }
-        }
+        unlisten(scanReceiver)
         scanReceiver = null
-        try { adapter?.cancelDiscovery() } catch (e: SecurityException) { /* 权限没了 */ }
-        // 一个都没搜到不是错误: 附近真的没人应答, 由界面去说"没有"。
-        r.success(peers)
+        try { adapter?.cancelDiscovery() } catch (_: SecurityException) {}
+        if (error == null) r.success(peers) else r.error("discovery", error, null)
+    }
+
+    private var pairReceiver: BroadcastReceiver? = null
+    private var pairResult: MethodChannel.Result? = null
+    private val pairTimeout = Runnable { finishPair("配对超时，请检查手机和手环上的配对请求") }
+
+    private fun finishPair(error: String? = null) {
+        val result = pairResult ?: return
+        pairResult = null
+        main.removeCallbacks(pairTimeout)
+        unlisten(pairReceiver)
+        pairReceiver = null
+        if (error == null) result.success(true) else result.error("pair", error, null)
     }
 
     private fun pair(address: String, result: MethodChannel.Result) {
-        if (address.isEmpty()) { result.error("argument", "地址不能为空", null); return }
         val a = adapter
         if (a == null) { result.error("unsupported", "本机没有蓝牙适配器", null); return }
+        if (!BluetoothAdapter.checkBluetoothAddress(address)) { result.error("argument", "蓝牙地址无效", null); return }
+        if (scanResult != null || pairResult != null || link != null) { result.error("busy", "蓝牙正忙", null); return }
+        pairResult = result
         try {
             val device = a.getRemoteDevice(address)
-            if (device.bondState == BluetoothDevice.BOND_BONDED) { result.success(true); return }
-            // createBond 只是"发起", 真正的结果在 ACTION_BOND_STATE_CHANGED 里。
-            // 这里等到状态变成 BONDED 或者失败再回话, 界面才不用猜。
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
-                    if (intent?.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
-                    val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
-                    if (state == BluetoothDevice.BOND_BONDING) return
-                    try { unregisterReceiver(this) } catch (e: IllegalArgumentException) { /* 已经没了 */ }
-                    result.success(state == BluetoothDevice.BOND_BONDED)
+                    if (pairReceiver !== this || intent?.action != BluetoothDevice.ACTION_BOND_STATE_CHANGED) return
+                    if (intent.peer()?.address != address) return
+                    try {
+                        // A broadcast about another device or a stale intermediate
+                        // state must never mark this device paired.
+                        when (device.bondState) {
+                            BluetoothDevice.BOND_BONDED -> finishPair()
+                            BluetoothDevice.BOND_NONE -> finishPair("配对未完成，请在手机和手环上确认")
+                        }
+                    } catch (_: SecurityException) { finishPair("蓝牙配对权限已被撤销") }
                 }
             }
-            registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
-            if (!device.createBond()) {
-                try { unregisterReceiver(receiver) } catch (e: IllegalArgumentException) { /* 已经没了 */ }
-                result.success(false)
+            listen(receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+            pairReceiver = receiver
+            main.postDelayed(pairTimeout, 60000L)
+            when (device.bondState) {
+                BluetoothDevice.BOND_BONDED -> finishPair()
+                BluetoothDevice.BOND_BONDING -> Unit
+                else -> if (!device.createBond()) finishPair("无法发起配对，请检查手环是否可被发现")
             }
-        } catch (e: SecurityException) {
-            result.error("permission", "没有蓝牙配对权限", null)
+        } catch (_: SecurityException) {
+            finishPair("没有蓝牙配对权限")
+        } catch (_: RuntimeException) {
+            finishPair("无法发起蓝牙配对")
         }
     }
 
     private fun connect(address: String, uuid: String, result: MethodChannel.Result) {
-        if (address.isEmpty() || uuid.isEmpty()) {
-            result.error("argument", "address 与 uuid 都不能为空", null)
+        if (!BluetoothAdapter.checkBluetoothAddress(address) || uuid.isEmpty()) {
+            result.error("argument", "蓝牙地址或服务标识无效", null)
             return
         }
-        if (open.get()) {
-            result.error("busy", "已经有一条 SPP 连接", null)
+        if (link != null || scanResult != null || pairResult != null) {
+            result.error("busy", "蓝牙正忙", null)
             return
         }
         val a = adapter
         if (a == null) { result.error("unsupported", "本机没有蓝牙适配器", null); return }
-        if (!a.isEnabled) { result.error("off", "蓝牙未开启", null); return }
+        if (adapterState() != "on") { result.error("off", "请检查蓝牙开关和连接权限", null); return }
+        val current = Link(result)
+        link = current
+        main.postAtTime({
+            if (link === current && current.opening != null) {
+                endLink(current, "连接超时，请打开手环的 ChaosConnect 后重试")
+            }
+        }, current, SystemClock.uptimeMillis() + 20000L)
         io.execute {
             try {
+                // Connecting an already paired watch does not require scan permission.
+                try { a.cancelDiscovery() } catch (_: SecurityException) {}
                 val socket = a.getRemoteDevice(address)
                     .createRfcommSocketToServiceRecord(UUID.fromString(uuid))
-                // connect() 是阻塞调用, 必须在后台线程; 取消时由 closeSocket 打断。
+                if (!current.attach(socket)) {
+                    closeSocketOnly(socket)
+                    return@execute
+                }
                 socket.connect()
-                this.socket = socket
-                input = socket.inputStream
-                output = socket.outputStream
-                open.set(true)
-                main.post { result.success(null) }
-                readLoop(socket)
-            } catch (e: Exception) {
-                closeSilently()
+                val input = socket.inputStream
+                val output = socket.outputStream
                 main.post {
-                    result.error("connect", e.message ?: e.toString(), null)
+                    if (link === current) {
+                        main.removeCallbacksAndMessages(current)
+                        current.output = output
+                        val opening = current.opening
+                        current.opening = null
+                        opening?.success(null)
+                    }
+                }
+                readLoop(current, input)
+            } catch (e: Exception) {
+                main.post {
+                    val reason = when {
+                        e is SecurityException -> "没有蓝牙连接权限"
+                        current.opening != null -> "未能打开蓝牙串口，请确认手环已配对并开启 ChaosConnect"
+                        else -> "蓝牙连接已中断"
+                    }
+                    endLink(current, reason)
                 }
             }
         }
     }
 
-    private fun readLoop(socket: BluetoothSocket) {
+    private fun readLoop(current: Link, input: InputStream) {
         val buf = ByteArray(READ_CHUNK)
-        try {
-            while (open.get()) {
-                val n = input?.read(buf) ?: -1
-                if (n <= 0) break
-                val data = buf.copyOf(n)
-                main.post { channel?.invokeMethod("chunk", data) }
-            }
-        } catch (e: Exception) {
-            main.post { channel?.invokeMethod("closed", e.message ?: "连接中断") }
-        } finally {
-            val wasOpen = open.getAndSet(false)
-            closeSocketOnly(socket)
-            if (wasOpen) main.post { channel?.invokeMethod("closed", "对端关闭") }
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            val data = buf.copyOf(n)
+            main.post { if (link === current) channel?.invokeMethod("chunk", data) }
         }
+        main.post { endLink(current, "手环已关闭连接") }
     }
 
     private fun send(bytes: ByteArray?, result: MethodChannel.Result) {
         if (bytes == null || bytes.isEmpty()) { result.success(null); return }
-        val target = output
-        if (!open.get() || target == null) { result.error("closed", "载波未连接", null); return }
+        val current = link
+        val target = current?.output
+        if (target == null) { result.error("closed", "蓝牙未连接", null); return }
         io.execute {
             try {
-                target.apply { write(bytes); flush() }
-                main.post { result.success(null) }
-            } catch (e: Exception) {
-                main.post { result.error("write", e.message ?: e.toString(), null) }
+                target.write(bytes)
+                target.flush()
+                main.post {
+                    if (link === current) result.success(null)
+                    else result.error("closed", "蓝牙连接已结束", null)
+                }
+            } catch (_: Exception) {
+                main.post {
+                    result.error("write", "蓝牙发送失败，请重新连接", null)
+                    endLink(current, "蓝牙发送失败，请重新连接")
+                }
             }
         }
     }
@@ -314,16 +410,31 @@ class MainActivity : FlutterActivity() {
         try { s.close() } catch (_: Exception) {}
     }
 
-    private fun closeSilently() {
-        open.set(false)
-        socket?.let { closeSocketOnly(it) }
-        socket = null
-        input = null
-        output = null
+    // Called on the main thread. Reject late chunks, EOF and failed writes
+    // before interrupting the blocking connect/read on its own socket.
+    private fun endLink(current: Link, reason: String, manual: Boolean = false) {
+        if (link !== current) return
+        link = null
+        main.removeCallbacksAndMessages(current)
+        current.retire()?.let { closeSocketOnly(it) }
+        val pending = current.opening
+        current.opening = null
+        current.output = null
+        if (pending != null) pending.error(if (manual) "canceled" else "connect", reason, null)
+        else if (!manual) channel?.invokeMethod("closed", reason)
+    }
+
+    private fun disconnect(result: MethodChannel.Result) {
+        link?.let { endLink(it, "已取消连接", manual = true) }
+        result.success(null)
     }
 
     override fun onDestroy() {
-        closeSilently()
+        pendingPermissions?.invoke(false)
+        pendingPermissions = null
+        finishDiscover(error = "搜索已取消")
+        finishPair("配对已取消")
+        link?.let { endLink(it, "已取消连接", manual = true) }
         documentExports?.close()
         documentExports = null
         io.shutdownNow()
