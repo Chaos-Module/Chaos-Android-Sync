@@ -44,6 +44,28 @@ class _MiWearScreenState extends State<MiWearScreen> {
   bool get _eligible => _ready && _info['eligible'] == true;
   String get _version => _edition == 'little' ? 'Little' : 'Full';
 
+  /// The general ChaosConnect device page intentionally lists every bonded
+  /// device. The installer must be narrower because a mouse, phone or speaker
+  /// can also expose classic Bluetooth. Model names used by Band 10 Pro and
+  /// its Vela siblings are covered here, while unknown devices stay hidden.
+  static bool _isMiWearCandidate(String name) {
+    final value = name.trim().toLowerCase();
+    const markers = <String>[
+      'xiaomi',
+      '小米手环',
+      'mi band',
+      'smart band',
+      'miwear',
+      'm255',
+      'p67',
+      'n66',
+      'o66',
+      'band 10',
+      'band10',
+    ];
+    return markers.any(value.contains);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -80,7 +102,12 @@ class _MiWearScreenState extends State<MiWearScreen> {
   }
 
   Future<void> _loginXiaomi() async {
-    if (_accountBusy || _oauthClientId.isEmpty) return;
+    if (_accountBusy) return;
+    if (_oauthClientId.isEmpty) {
+      setState(
+          () => _accountMessage = '当前版本尚未配置 ChaosStudio 的小米应用 ID，暂时无法打开官方登录。');
+      return;
+    }
     setState(() {
       _accountBusy = true;
       _accountMessage = null;
@@ -104,22 +131,20 @@ class _MiWearScreenState extends State<MiWearScreen> {
     return PaperCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionLabel('小米账号'),
-        Text(
-          _accountAuthorized
-              ? '已完成官方账号授权'
-              : configured
-                  ? '通过小米官方页面授权健康服务'
-                  : '未配置 ChaosStudio 的小米 OAuth client_id',
-        ),
+        Text(_accountAuthorized
+            ? '已完成官方账号授权'
+            : configured
+                ? '通过小米官方页面授权健康服务'
+                : '官方账号登录尚未配置'),
         const SizedBox(height: 12),
         AppButton(
           style: AppButtonStyle.plain,
-          onPressed: configured && !_accountBusy ? _loginXiaomi : null,
+          onPressed: !_accountBusy ? _loginXiaomi : null,
           label: Text(_accountBusy ? '等待授权…' : '使用小米账号登录'),
         ),
         if (!configured) ...[
           const SizedBox(height: 8),
-          const Text('注册并配置 client_id 后，此按钮才会启用。不会在应用内收集账号密码。'),
+          const Text('需要先注册 ChaosStudio 的小米应用 ID。应用不会收集账号密码。'),
         ],
         if (_accountMessage case final message?) ...[
           const SizedBox(height: 8),
@@ -217,31 +242,39 @@ class _MiWearScreenState extends State<MiWearScreen> {
         session.state == LinkState.scanning ||
         session.isConnecting ||
         session.isReady;
-    final selected = _selected != null && session.devices.contains(_selected);
+    final devices =
+        session.devices.where((d) => _isMiWearCandidate(d.name)).toList();
+    final peers = session.peers
+        .where((p) => _isMiWearCandidate(p.name))
+        .where((p) => !p.paired && !devices.any((d) => d.address == p.address))
+        .toList();
+    final selected = _selected != null && devices.contains(_selected);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _accountSection(),
       PaperCard(
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SectionLabel('选择手环'),
-          for (final d in session.devices)
-            SettingRow(
-                title: d.name,
-                subtitle: d.address,
-                trailing: d == _selected
-                    ? const AppIcon(AppIcons.ok, size: 20)
-                    : null,
-                onTap: busy
-                    ? null
-                    : () {
-                        if (d != _selected) _key.clear();
-                        setState(() {
-                          _selected = d;
-                          _problem = null;
-                        });
-                      }),
-          for (final peer in session.peers.where((p) =>
-              !p.paired && !session.devices.any((d) => d.address == p.address)))
+          if (devices.isEmpty)
+            const Text('未发现已配对的小米手环，请先在系统蓝牙中完成配对后重新搜索。')
+          else
+            for (final d in devices)
+              SettingRow(
+                  title: d.name,
+                  subtitle: d.address,
+                  trailing: d == _selected
+                      ? const AppIcon(AppIcons.ok, size: 20)
+                      : null,
+                  onTap: busy
+                      ? null
+                      : () {
+                          if (d != _selected) _key.clear();
+                          setState(() {
+                            _selected = d;
+                            _problem = null;
+                          });
+                        }),
+          for (final peer in peers)
             SettingRow(
                 title: peer.name,
                 subtitle: peer.address,

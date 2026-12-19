@@ -7,8 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 class Paired extends ChaosSession {
   @override
-  List<BandDevice> get devices =>
-      const [BandDevice(name: '测试手环', address: '00:11:22:33:44:55')];
+  List<BandDevice> get devices => const [
+        BandDevice(
+            name: 'Xiaomi Smart Band 10 Pro', address: '00:11:22:33:44:55')
+      ];
   @override
   Future<void> scan() async {}
 }
@@ -54,7 +56,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(
           home: SessionScope(session: session, child: const MiWearScreen())));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('测试手环'));
+      await tester.tap(find.text('Xiaomi Smart Band 10 Pro'));
       await tester.pumpAndSettle();
       expect(
           tester.widget<TextField>(find.byType(TextField)).obscureText, isTrue);
