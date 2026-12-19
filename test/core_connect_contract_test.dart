@@ -109,4 +109,52 @@ void main() {
       skip: executable == null
           ? 'Core host session executable was not supplied'
           : false);
+
+  test('approved media, ordered reads and echo interoperate with Core',
+      () async {
+    final process = await Process.start(executable!, ['--media']);
+    final errors = process.stderr.transform(utf8.decoder).join();
+    final client = CcClient(CoreProcess(process));
+    addTearDown(() async {
+      await client.close();
+      process.kill();
+    });
+    final engine = FileEngine(client);
+    final hello = await engine.handshake();
+    final access = await engine.access();
+    expect(hello.isCubeCore && hello.hasFileBrowse && hello.androidCarrier,
+        isTrue);
+    expect(
+        hello.hasNsH || hello.hasDeveloperMode || hello.hasDelivery, isFalse);
+    expect(engine.transferWindow, 4);
+    expect(access.allowsFileBrowse(hello), isTrue);
+    expect(access.allows(CcPerm.write), isFalse);
+    final data = Uint8List.fromList(List.generate(10243, (i) => i & 255));
+    final echo = data.sublist(0, 2048);
+    expect(await engine.echo(echo), echo);
+    const root = '/data/chaos/media';
+    final entries = await engine.listAll(root);
+    expect(entries.single.size, data.length);
+    expect(entries.single.isDir, isFalse);
+    final path = '$root/' + entries.single.name;
+    expect((await engine.stat(path)).size, data.length);
+    expect(await engine.readFile(path), data);
+    await expectLater(
+      engine.readFile('/data/chaos/settings.cfg'),
+      throwsA(isA<CcException>()
+          .having((e) => e.status, 'status', CcStatus.access)),
+    );
+    await expectLater(
+      engine.writeFile('/data/chaos/cube.status.request.0123456789abcdef',
+          Uint8List.fromList(ascii.encode('0123456789abcdef\n')),
+          overwrite: false),
+      throwsA(isA<CcException>()
+          .having((e) => e.status, 'status', CcStatus.access)),
+    );
+    await client.close();
+    expect(await process.exitCode, 0, reason: await errors);
+  },
+      skip: executable == null
+          ? 'Core host session executable was not supplied'
+          : false);
 }
