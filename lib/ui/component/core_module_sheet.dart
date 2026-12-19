@@ -78,6 +78,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
           for (final id in widget.watchIds)
             if (!_modules.containsKey(id) &&
                 (_canDisable(id) ||
+                    detachedCubeIds.contains(id) ||
                     _states[id] == CoreModuleState.restartRequired ||
                     _results.containsKey(id)))
               id,
@@ -93,6 +94,7 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
 
   String _name(String id) {
     if (id == 'file_management') return '文件管理';
+    if (id == 'feature_pack') return '功能扩展包';
     if (widget.watchIds.contains(id) && !_compatibleIds.contains(id)) return id;
     return _modules[id]?.name ?? id;
   }
@@ -216,11 +218,15 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
 
   bool _canEnable(String id) =>
       !widget.readOnly &&
+      !detachedCubeIds.contains(id) &&
       _compatibleIds.contains(id) &&
       (_states[id] == CoreModuleState.disabled ||
           _states[id] == CoreModuleState.inactiveWithFiles);
 
-  bool _canDisable(String id) => !widget.readOnly && (switch (_states[id]) {
+  bool _canDisable(String id) =>
+      !widget.readOnly &&
+      !detachedCubeIds.contains(id) &&
+      (switch (_states[id]) {
         CoreModuleState.active ||
         CoreModuleState.alreadyActive ||
         CoreModuleState.activeCleanupPending ||
@@ -462,6 +468,13 @@ class _CoreModuleSheetState extends State<CoreModuleSheet> {
     final compatible = _compatibleIds.contains(id);
     final state = _states[id];
     final version = approved && !compatible ? null : module?.version;
+    if (detachedCubeIds.contains(id)) {
+      return ListTile(
+        key: ValueKey(id),
+        title: Text(_name(id)),
+        subtitle: Text('${_statusLabel(state)} · 由手环管理'),
+      );
+    }
     final description = [
       approved ? _statusLabel(state) : '更新手环或同步器后可用',
       if (!widget.readOnly && approved && !compatible) '手机没有匹配的模块包',

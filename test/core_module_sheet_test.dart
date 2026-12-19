@@ -86,6 +86,23 @@ void main() {
     expect(reads, 2);
   });
 
+  testWidgets('独立扩展包只展示状态，不发送未开放的启停命令', (tester) async {
+    await open(tester, CoreModuleSheet(
+      modules: const [],
+      watchIds: const {'feature_pack'},
+      compatibleIds: const {},
+      canContinue: () => true,
+      batchStatus: () async => {'feature_pack': CoreModuleState.active},
+      status: (_) async => throw StateError('unexpected read'),
+      enable: (_, __) async => throw StateError('unexpected enable'),
+      disable: (_) async => throw StateError('unexpected disable'),
+    ));
+    expect(find.text('功能扩展包'), findsOneWidget);
+    expect(find.text('已启用 · 由手环管理'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.byTooltip('读取模块诊断'), findsNothing);
+  });
+
   testWidgets('批量读取状态，确认后移除停用的导入包', (tester) async {
     var reads = 0;
     var removed = false;

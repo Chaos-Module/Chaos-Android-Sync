@@ -19,6 +19,9 @@ const _cubeStatusReply = '/data/chaos/cube.status.reply';
 const coreModuleTarget = 'p67-3.101.043';
 const coreModuleImageLimit = 1024 * 1024;
 const cubePackageLimit = 4 * 1024 * 1024;
+// This slot advertises a signing-key fingerprint, not an archive digest.
+// The Core transport intentionally exposes only its status, never its inbox.
+const detachedCubeIds = {'feature_pack'};
 const cubeTargets = {
   'band10pro-3.101.043': 'p67-3.101.043',
   'band9pro-3.1.190': 'n67-3.1.190',
@@ -176,6 +179,7 @@ class WatchModuleCatalog {
 
   bool approves(CoreModuleArtifact module) =>
       cube == module.cube &&
+      !(cube && detachedCubeIds.contains(module.id)) &&
       target == module.target &&
       apSha256 == module.apSha256 &&
       _digests[module.id] == module.digest;
@@ -275,9 +279,8 @@ class CoreModuleDelivery {
         }
         final watch = WatchModuleCatalog._(int.parse(header[1]), ap, digests,
             cube: cube, target: header[2], readOnly: readOnly);
-        if (cube && !readOnly && digests.isNotEmpty) {
-          await _cubeStatuses(watch, const Duration(seconds: 8));
-        }
+        // The sheet requests a single batch on opening. A second request
+        // here blocks the drawer for an extra watch worker cycle.
         return _watch = watch;
       });
 
@@ -297,8 +300,12 @@ class CoreModuleDelivery {
         final watch = _watch;
         if (watch?.cube != true) return _request('status', id, timeout);
         final states = await _cubeStatuses(watch!, timeout);
-        return CoreModuleReply(
-            states[id] ?? CoreModuleState.statusUnavailable, '');
+        final state = states[id] ?? CoreModuleState.statusUnavailable;
+        final digest = watch._digests[id];
+        final details = digest == null || detachedCubeIds.contains(id)
+            ? ''
+            : '${watch.target}\n$id\nSHA-256\n$digest';
+        return CoreModuleReply(state, details);
       });
 
   Future<Map<String, CoreModuleState>> statuses({
@@ -358,6 +365,12 @@ class CoreModuleDelivery {
           if (state != CoreModuleState.disabled &&
               state != CoreModuleState.inactiveWithFiles) {
             return CoreModuleReply(state, '');
+          }
+          if (state == CoreModuleState.inactiveWithFiles) {
+            // A switch-off on the band keeps the verified deployment. The
+            // Core will re-verify it and explicitly request missing bytes.
+            final reply = await _cubeAction(module.id, true, timeout);
+            if (reply.state != CoreModuleState.deliveryRequired) return reply;
           }
           await _publishFile(module.inbox, bytes, onProgress: onProgress);
           return _cubeAction(module.id, true, timeout);
@@ -445,6 +458,9 @@ class CoreModuleDelivery {
 
   Future<CoreModuleReply> _cubeAction(
       String id, bool enable, Duration timeout) async {
+    if (detachedCubeIds.contains(id)) {
+      throw const FormatException('此扩展包由手环单独管理。');
+    }
     if (_watch?._digests.containsKey(id) != true)
       throw const FormatException('手环未批准此模块。');
     final token = _token();
