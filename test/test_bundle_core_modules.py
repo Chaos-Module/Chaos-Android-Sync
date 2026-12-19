@@ -33,6 +33,11 @@ class BundlingTest(unittest.TestCase):
         with zipfile.ZipFile(apk, "w") as z:
             for name, contents in expected.items():
                 z.writestr("assets/chaos/" + name, contents)
+            z.writestr("classes.dex", b"com.chaosstudio.sync/miwear")
+        with self.assertRaisesRegex(ValueError, "channel"):
+            verify_native_installers(apk, expected)
+        with zipfile.ZipFile(apk, "a") as z:
+            z.writestr("lib/arm64-v8a/libapp.so", b"com.chaosstudio.sync/miwear")
         verify_native_installers(apk, expected)
         with zipfile.ZipFile(apk, "a") as z:
             z.writestr("assets/chaos/extra.bin", b"extra")
