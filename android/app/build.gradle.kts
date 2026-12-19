@@ -90,3 +90,8 @@ tasks.matching { it.name.startsWith("compileFlutterBuild") }.configureEach {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Lightweight HKDF and CCM primitives for the companion handshake.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
+}
