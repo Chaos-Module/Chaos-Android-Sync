@@ -52,7 +52,8 @@ class _FilesScreenState extends State<FilesScreen> {
     super.initState();
     _session = SessionScope.read(context);
     _owner = _session.engine;
-    _captures = _session.hello?.isCubeCore == true;
+    _captures = _session.hello?.isCubeCore == true &&
+        _session.hello?.hasFileBrowse != true;
     _path = _captures ? '/data' : widget.startPath;
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
@@ -248,8 +249,12 @@ class _FilesScreenState extends State<FilesScreen> {
     final studio = StudioPalette.isActive(context);
     final access = SessionScope.of(context).access;
     final available = _engine != null;
-    final canWrite = !_captures && available && access?.allows(CcPerm.write) == true;
-    final canDelete = !_captures && available && access?.allows(CcPerm.deleteRename) == true;
+    final canWrite = !_captures && available &&
+        (access?.allows(CcPerm.write) == true ||
+            access?.allows(CcPerm.fileWrite) == true);
+    final canDelete = !_captures && available &&
+        (access?.allows(CcPerm.deleteRename) == true ||
+            access?.allows(CcPerm.fileChange) == true);
     final commandBar = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

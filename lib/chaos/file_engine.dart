@@ -71,9 +71,19 @@ class CcHello {
   final int window;
   final int? coreFeatures;
 
+  // Feature bits appended to the CUBE HELLO extension. Keep these separate
+  // from the legacy transport capability byte so a new Core can expose a
+  // file tree without pretending it is an old supervisor.
+  static const int featureCube = 1 << 0;
+  static const int featureBrowse = 1 << 1;
+  static const int featureTerminal = 1 << 2;
+  static const int featureThemes = 1 << 3;
+  static const int featureProfiles = 1 << 4;
+
   // Early Cube hosts had no flags and exposed only the module mailboxes.
   bool get isCubeCore => coreFeatures != null || caps == 0;
-  bool get hasFileBrowse => !isCubeCore || ((coreFeatures ?? 0) & 1) != 0;
+  bool get hasFileBrowse =>
+      !isCubeCore || ((coreFeatures ?? 0) & featureBrowse) != 0;
   bool get hasDeveloperMode => !isCubeCore && (caps & CcCap.devMode) != 0;
 
   /// 能力位 0x20: 能收资源投递包(0x60..0x66)
@@ -82,7 +92,9 @@ class CcHello {
   /// 能力位 0x10 在 HELLO 里是"这一端是 Android 载波"(设备按物理载波置位)
   bool get androidCarrier => (caps & 0x10) != 0;
   bool get hasRmdir => (caps & CcCap.rmdir) != 0;
-  bool get hasNsH => !isCubeCore && (caps & CcCap.nsh) != 0;
+  bool get hasNsH => isCubeCore
+      ? ((coreFeatures ?? 0) & featureTerminal) != 0
+      : (caps & CcCap.nsh) != 0;
 
   @override
   String toString() =>
@@ -115,8 +127,7 @@ class CcAccess {
   bool allowsFileBrowse(CcHello hello) =>
       granted &&
       hello.hasFileBrowse &&
-      allows(CcPerm.read) &&
-      (!hello.isCubeCore || allows(CcPerm.mediaRead));
+      allows(hello.isCubeCore ? CcPerm.fileRead : CcPerm.read);
 
   String get authName => switch (authState) {
         0 => '无待确认',

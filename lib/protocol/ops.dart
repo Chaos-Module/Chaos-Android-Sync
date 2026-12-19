@@ -82,6 +82,10 @@ abstract final class CcPerm {
   static const int control = 16; // 预留
   static const int nsh = 32; // 默认关
   static const int mediaRead = 64; // 仅 CUBE 扩展协议，独立授权
+  static const int fileRead = 128; // Core 文件树读取
+  static const int fileWrite = 256; // Core 文件树写入
+  static const int fileChange = 512; // Core 文件树删除/重命名
+  static const int install = 1024; // Core 美化包安装
 
   static const List<(int, String)> all = [
     (read, '读取文件'),
