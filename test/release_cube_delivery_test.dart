@@ -60,8 +60,14 @@ void main() {
       final field = start ? 'load_request' : 'disable_request';
       final id =
           packages.entries.singleWhere((e) => e.value[field] == path).key;
+      if (start && !uploaded.contains(id)) {
+        // Little must request an archive before any attempt to execute it.
+        put('/data/chaos/cube-$id.load.state', '$token delivery_required\n');
+        return;
+      }
       expect(uploaded.contains(id), isTrue);
       expect(start ? active.add(id) : active.remove(id), isTrue);
+      if (!start) expect(uploaded.remove(id), isTrue);
       states[id] = start ? 'active' : 'disabled';
       // The public CCN1 mailbox maps to a private deployment directory on Core.
       put('/data/chaos/cube-$id.load.state', '$token ${states[id]}\n');
@@ -92,8 +98,14 @@ void main() {
       expect((await delivery.disable(id)).state, CoreModuleState.disabled);
     }
     expect(active, isEmpty);
+    expect(uploaded, isEmpty);
     expect((await delivery.statuses()).values,
         everyElement(CoreModuleState.disabled));
+    final again = official['file_management'] ?? official.values.first;
+    final restored = await delivery.enable(again, await OfficialCoreModules.readImage(again));
+    expect(restored.state, CoreModuleState.active);
+    expect(uploaded, {again.id});
+    expect(active, {again.id});
   },
       skip: reportPath == null
           ? 'Set CHAOS_CORE_RELEASE_REPORT to the full Core build report'
