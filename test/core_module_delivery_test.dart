@@ -146,8 +146,12 @@ void main() {
       actions.add(path);
       if (path == '$base.load') {
         final archive = device.files.remove(artifact.inbox);
+        if (archive == null) {
+          put('$base.load.state', '$token delivery_required\n');
+          return;
+        }
         expect(archive, image);
-        device.files['$base.cube'] = archive!;
+        device.files['$base.cube'] = archive;
         active = true;
       } else {
         expect(path, '$base.stop');
@@ -183,7 +187,32 @@ void main() {
     expect(
         (await delivery.enable(artifact, image)).state, CoreModuleState.active);
     expect(uploads, 2);
-    expect(actions, ['$base.load', '$base.stop', '$base.load']);
+    expect(actions, ['$base.load', '$base.load', '$base.stop', '$base.load', '$base.load']);
+  });
+
+  test('deleted Cube can be restored from the watch without matching local bytes', () async {
+    final (device: device, delivery: delivery) = await connect();
+    void put(String key, String text) => device.files[key] = Uint8List.fromList(ascii.encode(text));
+    put('/data/chaos/cube.catalog',
+        'chaos-cube 1 p67-3.101.043 ${'a' * 64}\nbrightness ${'b' * 64}\n');
+    var requests = 0;
+    device.onFileRenamed = (path) {
+      final token = ascii.decode(device.files.remove(path)!).trim();
+      requests++;
+      if (path == '/data/chaos/cube.status.request') {
+        put('/data/chaos/cube.status.reply', 'chaos-cube-status 1 $token\nbrightness disabled\n');
+      } else {
+        expect(path, '/data/chaos/cube-brightness.load');
+        put('$path.state', '$token active\n');
+      }
+    };
+    await delivery.watchCatalog(readOnly: true);
+    await expectLater(delivery.restoreCube('brightness'), throwsStateError);
+    await delivery.watchCatalog();
+    await expectLater(delivery.restoreCube('unknown'), throwsFormatException);
+    expect(requests, 0);
+    expect((await delivery.restoreCube('brightness')).state, CoreModuleState.active);
+    expect(requests, 2);
   });
 
   test('Cube catalog is read once and the private extension stays read-only',
@@ -208,6 +237,7 @@ void main() {
     expect(watch!.moduleIds, ['feature_pack']);
     expect(watch.approves(extension), isFalse);
     await expectLater(delivery.disable(extension.id), throwsFormatException);
+    await expectLater(delivery.restoreCube(extension.id), throwsFormatException);
     await expectLater(delivery.enable(extension, image), throwsFormatException);
     expect(writes, 0);
   });

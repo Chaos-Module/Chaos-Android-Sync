@@ -233,7 +233,7 @@ class CoreModuleDelivery {
   WatchModuleCatalog? _watch;
 
   static String readableError(Object error) => switch (error) {
-        CcException(status: CcStatus.access) => '手环尚未授权文件操作。',
+        CcException(status: CcStatus.access) => '请在手环上授权“模块管理”，然后刷新。',
         CcException(status: CcStatus.noSpace) => '手环存储空间不足。',
         CcException(status: CcStatus.busy) => '手环正忙，请稍后刷新。',
         CcException(status: CcStatus.io) => '手环读写模块文件失败。',
@@ -344,6 +344,29 @@ class CoreModuleDelivery {
             : _request('disable', id, timeout);
       });
 
+  /// The watch may have its own approved installer copy even when this
+  /// phone was built with a different archive. Never upload an unmatched file.
+  Future<CoreModuleReply> restoreCube(
+    String id, {
+    Duration timeout = const Duration(seconds: 20),
+  }) =>
+      _exclusive(() => _restoreCube(id, timeout));
+
+  Future<CoreModuleReply> _restoreCube(String id, Duration timeout) async {
+    _requireDeliveryPermission();
+    final watch = _watch;
+    if (watch == null || !watch.cube || !watch._digests.containsKey(id) ||
+        detachedCubeIds.contains(id)) {
+      throw const FormatException('此模块无法通过同步器安装。');
+    }
+    final state = (await _cubeStatuses(watch, timeout))[id]!;
+    return switch (state) {
+      CoreModuleState.disabled || CoreModuleState.inactiveWithFiles =>
+        _cubeAction(id, true, timeout),
+      _ => CoreModuleReply(state, ''),
+    };
+  }
+
   Future<CoreModuleReply> enable(
     CoreModuleArtifact module,
     Uint8List image, {
@@ -361,17 +384,8 @@ class CoreModuleDelivery {
           final watch = _watch;
           if (watch?.approves(module) != true)
             throw const FormatException('手环未批准此 Cube 包。');
-          final state = (await _cubeStatuses(watch!, timeout))[module.id]!;
-          if (state != CoreModuleState.disabled &&
-              state != CoreModuleState.inactiveWithFiles) {
-            return CoreModuleReply(state, '');
-          }
-          if (state == CoreModuleState.inactiveWithFiles) {
-            // A switch-off on the band keeps the verified deployment. The
-            // Core will re-verify it and explicitly request missing bytes.
-            final reply = await _cubeAction(module.id, true, timeout);
-            if (reply.state != CoreModuleState.deliveryRequired) return reply;
-          }
+          final reply = await _restoreCube(module.id, timeout);
+          if (reply.state != CoreModuleState.deliveryRequired) return reply;
           await _publishFile(module.inbox, bytes, onProgress: onProgress);
           return _cubeAction(module.id, true, timeout);
         }
