@@ -56,3 +56,4 @@ app.*.map.json
 /android/.kotlin/
 /android/local.properties
 *.iml
+/android/app/src/main/assets/chaos/

@@ -161,6 +161,43 @@ def release_assets(core: Path, target: str) -> tuple[dict[str, bytes], str]:
     return assets, full_digest
 
 
+P67_AP = "519307675665e4866d722a8119a98589c397b614ac3294cb87bfc86de45756ec"
+FACE_ID = "979820260926"
+
+
+def native_installers(core: Path) -> dict[str, bytes]:
+    base = core / "dist" / "release" / TARGET
+    manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["target"] != TARGET or manifest["ap_sha256"] != P67_AP:
+        raise ValueError("Unrecognized P67 AP")
+    assets = {}
+    index = {"target": TARGET, "ap": P67_AP, "id": FACE_ID}
+    for edition in ("Little", "Full"):
+        name = f"chaos-{edition.lower()}.bin"
+        image = (base / "core" / name).read_bytes()
+        digest = hashlib.sha256(image).hexdigest()
+        title = f"Chaos {edition} {TARGET}".encode("ascii")
+        if (digest != manifest["installers"][name] or not 256 <= len(image) <= 8*1024*1024
+                or image[:4] != bytes.fromhex("5aa53412")
+                or image[40:53] != FACE_ID.encode("ascii") + bytes(1)
+                or image[104:168].split(bytes(1))[0] != title):
+            raise ValueError(f"Wrong installer identity or hash: {name}")
+        assets[name] = image
+        index[edition.lower()] = {"sha256": digest, "size": len(image)}
+    assets["index.json"] = json.dumps(index, sort_keys=True).encode("ascii")
+    return assets
+
+
+def verify_native_installers(apk: Path, assets: dict[str, bytes]) -> None:
+    prefix = "assets/chaos/"
+    with zipfile.ZipFile(apk) as archive:
+        files = [e for e in archive.infolist() if e.filename.startswith(prefix) and not e.is_dir()]
+        if (len(files) != len(assets)
+                or {e.filename.removeprefix(prefix): archive.read(e) for e in files} != assets):
+            raise ValueError("APK installer set differs from the approved P67 release")
+    print(f"{TARGET}: verified Full and Little inside APK")
+
+
 def verify_apk(apk: Path, target: str, assets: dict[str, bytes]) -> None:
     prefix = "assets/flutter_assets/assets/core_modules/"
     with zipfile.ZipFile(apk) as archive:
@@ -207,6 +244,11 @@ if __name__ == "__main__":
             parser.error("--release requires --target and cannot be combined with --module")
         if not args.verify_apk:
             bundle_release(args.core, destination, args.target)
+            if args.target == TARGET:
+                native = destination.parents[1] / "android/app/src/main/assets/chaos"
+                native.mkdir(parents=True, exist_ok=True)
+                for name, payload in native_installers(args.core).items():
+                    (native / name).write_bytes(payload)
         if args.build_apk:
             flutter = shutil.which("flutter")
             if not flutter:
@@ -217,6 +259,8 @@ if __name__ == "__main__":
             args.verify_apk = root / "build/app/outputs/flutter-apk/app-release.apk"
         if args.verify_apk:
             verify_apk(args.verify_apk, args.target, release_assets(args.core, args.target)[0])
+            if args.target == TARGET:
+                verify_native_installers(args.verify_apk, native_installers(args.core))
     elif args.target and args.module:
         bundle_cube(args.core, destination, args.target, args.module)
     elif args.target or args.module:

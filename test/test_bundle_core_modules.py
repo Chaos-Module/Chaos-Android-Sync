@@ -8,7 +8,7 @@ import unittest
 import warnings
 import zipfile
 
-from tool.bundle_core_modules import TARGET, bundle_release, verify_apk
+from tool.bundle_core_modules import TARGET, P67_AP, bundle_release, verify_apk, native_installers, verify_native_installers
 
 
 def digest(data):
@@ -16,6 +16,32 @@ def digest(data):
 
 
 class BundlingTest(unittest.TestCase):
+    def test_native_approval_and_apk(self):
+        self.release["ap_sha256"] = P67_AP
+        for edition in ("Full", "Little"):
+            raw = bytearray(256)
+            raw[:4] = bytes.fromhex("5aa53412")
+            raw[40:52] = b"979820260926"
+            title = f"Chaos {edition} {TARGET}".encode()
+            raw[104:104+len(title)] = title
+            name = f"chaos-{edition.lower()}.bin"
+            (self.base / "core" / name).write_bytes(raw)
+            self.release["installers"][name] = digest(raw)
+        (self.base / "manifest.json").write_text(json.dumps(self.release))
+        expected = native_installers(self.core)
+        apk = self.core / "test.apk"
+        with zipfile.ZipFile(apk, "w") as z:
+            for name, contents in expected.items():
+                z.writestr("assets/chaos/" + name, contents)
+        verify_native_installers(apk, expected)
+        with zipfile.ZipFile(apk, "a") as z:
+            z.writestr("assets/chaos/extra.bin", b"extra")
+        with self.assertRaises(ValueError):
+            verify_native_installers(apk, expected)
+        (self.base / "core/chaos-full.bin").write_bytes(expected["chaos-little.bin"])
+        with self.assertRaises(ValueError):
+            native_installers(self.core)
+
     def setUp(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
