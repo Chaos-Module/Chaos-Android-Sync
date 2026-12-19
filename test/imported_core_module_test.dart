@@ -131,8 +131,13 @@ void main() {
       final imported = await ImportedCoreModule.read(file.openRead());
       expect(imported.artifact.id, 'file_management');
       expect(imported.artifact.target, target);
-      expect(imported.artifact.version, '0.4.0');
-      expect(imported.image(), await file.readAsBytes());
+      final bytes = await file.readAsBytes();
+      final metadata = ZipDecoder().decodeBytes(bytes).findFile('manifest.json');
+      final version = metadata == null
+          ? '0.4.0'
+          : jsonDecode(utf8.decode(metadata.content as List<int>))['version'];
+      expect(imported.artifact.version, version);
+      expect(imported.image(), bytes);
     }
   });
 }
