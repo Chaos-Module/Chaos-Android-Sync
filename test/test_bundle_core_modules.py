@@ -11,6 +11,11 @@ import zipfile
 from tool.bundle_core_modules import TARGET, P67_AP, bundle_release, verify_apk, native_installers, verify_native_installers
 
 
+DEVICE_SUFFIX = "10pro"
+FULL_INSTALLER = f"chaos-full-{DEVICE_SUFFIX}.bin"
+LITTLE_INSTALLER = f"chaos-little-{DEVICE_SUFFIX}.bin"
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -24,7 +29,7 @@ class BundlingTest(unittest.TestCase):
             raw[40:52] = b"979820260926"
             title = f"Chaos {edition} {TARGET}".encode()
             raw[104:104+len(title)] = title
-            name = f"chaos-{edition.lower()}.bin"
+            name = f"chaos-{edition.lower()}-{DEVICE_SUFFIX}.bin"
             (self.base / "core" / name).write_bytes(raw)
             self.release["installers"][name] = digest(raw)
         (self.base / "manifest.json").write_text(json.dumps(self.release))
@@ -37,13 +42,14 @@ class BundlingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "channel"):
             verify_native_installers(apk, expected)
         with zipfile.ZipFile(apk, "a") as z:
-            z.writestr("lib/arm64-v8a/libapp.so", b"com.chaosstudio.sync/miwear")
+            z.writestr("lib/arm64-v8a/libapp.so",
+                       b"Chaos Mi Wear Native Install v1 com.chaosstudio.sync/miwear")
         verify_native_installers(apk, expected)
         with zipfile.ZipFile(apk, "a") as z:
             z.writestr("assets/chaos/extra.bin", b"extra")
         with self.assertRaises(ValueError):
             verify_native_installers(apk, expected)
-        (self.base / "core/chaos-full.bin").write_bytes(expected["chaos-little.bin"])
+        (self.base / "core" / FULL_INSTALLER).write_bytes(expected["chaos-little.bin"])
         with self.assertRaises(ValueError):
             native_installers(self.core)
 
@@ -56,10 +62,10 @@ class BundlingTest(unittest.TestCase):
         self.report_path = self.core / "build" / TARGET / "release" / "full" / "build-report.json"
         self.report_path.parent.mkdir(parents=True)
         (self.base / "core").mkdir(parents=True)
-        (self.base / "core" / "chaos-full.bin").write_bytes(b"full")
+        (self.base / "core" / FULL_INSTALLER).write_bytes(b"full")
         self.release = {
             "target": TARGET, "ap_sha256": "b" * 64,
-            "installers": {"chaos-full.bin": digest(b"full")}, "modules": [],
+            "installers": {FULL_INSTALLER: digest(b"full")}, "modules": [],
         }
         self.intake = {
             "protocol": 1, "catalog": "/data/chaos/cube.catalog",
@@ -84,8 +90,8 @@ class BundlingTest(unittest.TestCase):
 
         self.little = self.report_path.parent.parent / "core" / "build-report.json"
         self.little.parent.mkdir()
-        (self.base / "core" / "chaos-little.bin").write_bytes(b"little")
-        self.release["installers"]["chaos-little.bin"] = digest(b"little")
+        (self.base / "core" / LITTLE_INSTALLER).write_bytes(b"little")
+        self.release["installers"][LITTLE_INSTALLER] = digest(b"little")
         report = json.loads(json.dumps(self.report))
         report["installer"]["sha256"] = digest(b"little")
         for entry in report["cube_intake"]["packages"]:

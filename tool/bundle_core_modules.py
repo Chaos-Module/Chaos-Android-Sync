@@ -23,6 +23,18 @@ CUBE_REPO = re.compile(r"Chaos-Module-[A-Za-z][A-Za-z0-9-]*")
 CORE_MODULE_ID = re.compile(r"[a-z][a-z0-9_]{0,30}")
 
 
+def release_installer_names(manifest: dict) -> dict[str, str]:
+    """Resolve the device-suffixed Little/Full names from a Core release manifest."""
+    names = {}
+    for variant in ("little", "full"):
+        matches = [name for name in manifest["installers"]
+                   if name.startswith(f"chaos-{variant}-") and name.endswith(".bin")]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one {variant} installer in the release manifest")
+        names[variant] = matches[0]
+    return names
+
+
 def bundle(core: Path, destination: Path) -> None:
     probe = core / "dist" / TARGET / "p2-probe"
     report = json.loads((probe / "build-report.json").read_text(encoding="utf-8"))
@@ -107,11 +119,12 @@ def release_assets(core: Path, target: str) -> tuple[dict[str, bytes], str]:
     report = json.loads(report_path.read_text(encoding="utf-8"))
     release = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
     intake = report["cube_intake"]
-    full_digest = hashlib.sha256((base / "core" / "chaos-full.bin").read_bytes()).hexdigest()
+    names = release_installer_names(release)
+    full_digest = hashlib.sha256((base / "core" / names["full"]).read_bytes()).hexdigest()
     if (target not in CUBE_TARGETS or release["target"] != target or report["target_id"] != target
             or not re.fullmatch(r"[0-9a-f]{64}", release["ap_sha256"])
             or report["firmware_ap_sha256"] != release["ap_sha256"]
-            or full_digest != release["installers"]["chaos-full.bin"]
+            or full_digest != release["installers"][names["full"]]
             or full_digest != report["installer"]["sha256"]
             or intake["protocol"] != 1 or intake["catalog"] != "/data/chaos/cube.catalog"):
         raise ValueError("Release, full installer and Core approval report must match")
@@ -144,11 +157,11 @@ def release_assets(core: Path, target: str) -> tuple[dict[str, bytes], str]:
 
     if packages:
         raise ValueError(f"Missing approved release modules: {sorted(packages)}")
-    little = base / "core" / "chaos-little.bin"
+    little = base / "core" / names["little"]
     little_digest = hashlib.sha256(little.read_bytes()).hexdigest()
     little_report = json.loads((report_path.parent.parent / "core" / "build-report.json").read_text(encoding="utf-8"))
     approvals = little_report["cube_intake"]["packages"]
-    if (little_digest != release["installers"]["chaos-little.bin"]
+    if (little_digest != release["installers"][names["little"]]
             or little_digest != little_report["installer"]["sha256"]
             or little_report["firmware_ap_sha256"] != release["ap_sha256"]
             or little_report["target_id"] != target
@@ -170,19 +183,21 @@ def native_installers(core: Path) -> dict[str, bytes]:
     manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
     if manifest["target"] != TARGET or manifest["ap_sha256"] != P67_AP:
         raise ValueError("Unrecognized P67 AP")
+    source_names = release_installer_names(manifest)
     assets = {}
     index = {"target": TARGET, "ap": P67_AP, "id": FACE_ID}
     for edition in ("Little", "Full"):
-        name = f"chaos-{edition.lower()}.bin"
-        image = (base / "core" / name).read_bytes()
+        source_name = source_names[edition.lower()]
+        image = (base / "core" / source_name).read_bytes()
         digest = hashlib.sha256(image).hexdigest()
         title = f"Chaos {edition} {TARGET}".encode("ascii")
-        if (digest != manifest["installers"][name] or not 256 <= len(image) <= 8*1024*1024
+        if (digest != manifest["installers"][source_name] or not 256 <= len(image) <= 8*1024*1024
                 or image[:4] != bytes.fromhex("5aa53412")
                 or image[40:53] != FACE_ID.encode("ascii") + bytes(1)
                 or image[104:168].split(bytes(1))[0] != title):
-            raise ValueError(f"Wrong installer identity or hash: {name}")
-        assets[name] = image
+            raise ValueError(f"Wrong installer identity or hash: {source_name}")
+        # Keep the APK-internal asset names stable; MainActivity opens these names.
+        assets[f"chaos-{edition.lower()}.bin"] = image
         index[edition.lower()] = {"sha256": digest, "size": len(image)}
     assets["index.json"] = json.dumps(index, sort_keys=True).encode("ascii")
     return assets
@@ -229,7 +244,7 @@ def bundle_release(core: Path, destination: Path, target: str) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     for name, data in assets.items():
         (destination / name).write_bytes(data)
-    print(f"{target}: staged {len(assets)} official Cubes for chaos-full.bin {full_digest}")
+    print(f"{target}: staged {len(assets)} official Cubes for Full installer {full_digest}")
 
 
 if __name__ == "__main__":
